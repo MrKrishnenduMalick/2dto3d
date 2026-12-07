@@ -1,6 +1,8 @@
 """Tabular exports of the numerical series represented by the nine Research graphs."""
 import os
 import tempfile
+import zipfile
+import io
 
 import numpy as np
 import pandas as pd
@@ -130,4 +132,20 @@ def export_all_graphs(cfg, result=None, seq=None, ctx=None):
         ws.auto_filter.ref = ws.dimensions
         ws.column_dimensions["A"].width = 34
         ws.column_dimensions["B"].width = 48
+    return path
+
+
+def export_all_graphs_png(cfg, result=None, seq=None, ctx=None, dpi=180):
+    """Export all nine research plots as high-resolution white-background PNGs in one ZIP."""
+    fd, path = tempfile.mkstemp(prefix="smartdepth3d_graphs_", suffix=".zip")
+    os.close(fd)
+    with zipfile.ZipFile(path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        for index, name in enumerate(graphs.GRAPHS, 1):
+            fig = graphs.make_graph(name, cfg, result, seq, ctx)
+            buffer = io.BytesIO()
+            fig.savefig(buffer, format="png", dpi=dpi, facecolor="#ffffff", edgecolor="#ffffff", bbox_inches="tight")
+            import matplotlib.pyplot as plt
+            plt.close(fig)
+            safe_name = "".join(ch.lower() if ch.isalnum() else "_" for ch in name).strip("_")
+            archive.writestr("Graph_%d_%s.png" % (index, safe_name), buffer.getvalue())
     return path

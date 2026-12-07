@@ -30,7 +30,7 @@ from ..core.refiner import DepthRefiner, ema_update  # noqa: E402
 from ..core.stereo import _gauss_taps, splat_depth_weight  # noqa: E402
 from ..dashboard import reactive as R  # noqa: E402
 
-BG, FG, GRID = "#0b0f19", "#e2e8f0", "#1e293b"
+BG, FG, GRID = "#ffffff", "#111827", "#d1d5db"
 CUR, PREV = "#f87171", "#fbbf24"
 X = np.linspace(0, 1, 501, dtype=np.float32)
 
@@ -58,20 +58,20 @@ def _fig(nrows=1, ncols=1, w=6.4, h=4.2):
 
 def _style(ax):
     ax.set_facecolor(BG)
-    ax.tick_params(colors="#94a3b8", labelsize=7)
+    ax.tick_params(colors="#374151", labelsize=7)
     for s in ax.spines.values():
         s.set_color(GRID)
     ax.grid(color=GRID, lw=0.5)
     ax.title.set_color(FG)
     ax.title.set_fontsize(9)
-    ax.xaxis.label.set_color("#94a3b8")
-    ax.yaxis.label.set_color("#94a3b8")
+    ax.xaxis.label.set_color("#374151")
+    ax.yaxis.label.set_color("#374151")
     ax.xaxis.label.set_fontsize(8)
     ax.yaxis.label.set_fontsize(8)
 
 
 def _leg(ax, **kw):
-    ax.legend(fontsize=6.5, facecolor=BG, edgecolor=GRID, labelcolor="#cbd5e1", **kw)
+    ax.legend(fontsize=6.5, facecolor=BG, edgecolor=GRID, labelcolor="#111827", **kw)
 
 
 def _need(r, what="a processed frame"):
@@ -156,7 +156,7 @@ def _finish(fig, gid, cfg, ctx, kind, note=""):
             fig.text(0.5, 0.995, "STALE: frame was processed with another config - reprocess", ha="center", va="top",
                      fontsize=7, color="#ef4444", weight="bold")
         fig.text(0.01, 0.003, params_line(gid, cfg, kind) + (("\n" + note) if note else ""), ha="left", va="bottom",
-                 fontsize=6.2, color="#94a3b8", family="monospace")
+                 fontsize=6.2, color="#374151", family="monospace")
         n_lines = params_line(gid, cfg, kind).count("\n") + 1 + (1 if note else 0)
         fig.tight_layout(rect=(0, 0.035 * n_lines + 0.01, 1, 0.97))
     else:
@@ -642,7 +642,7 @@ def equations_md(cfg: SmartDepthConfig) -> str:
 
 def fig_to_array(fig, dpi: int = 100) -> np.ndarray:
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=dpi, facecolor=BG)
+    fig.savefig(buf, format="png", dpi=dpi, facecolor="#ffffff", edgecolor="#ffffff")
     plt.close(fig)
     buf.seek(0)
     from PIL import Image

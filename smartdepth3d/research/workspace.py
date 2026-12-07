@@ -7,7 +7,7 @@ import pandas as pd
 
 from ..viz import stage_images
 from . import graphs
-from .graph_data import graph_dataframe, export_all_graphs
+from .graph_data import graph_dataframe, export_all_graphs, export_all_graphs_png
 
 
 def build_research_workspace(state):
@@ -47,8 +47,10 @@ def build_research_workspace(state):
                               show_row_numbers=True)
     selected_point = gr.Markdown("**Selected point:** Click a row in the table to locate its X–Y coordinate on the graph.")
     with gr.Row():
-        export_button = gr.Button("Export all 9 graphs to Excel (.xlsx)", variant="primary")
+        export_button = gr.Button("Export numerical data to Excel (.xlsx)", variant="secondary")
         excel_file = gr.File(label="Excel workbook")
+        png_button = gr.Button("Download all 9 graphs (white PNGs)", variant="primary")
+        png_file = gr.File(label="Graph images ZIP")
 
     def analyse(idx, max_disp, conv, depth_gamma, selected_graph):
         if state.media is None:
@@ -104,8 +106,8 @@ def build_research_workspace(state):
         ax.annotate(
             f"{row['Series']}\\nX = {x_value:.6g}\\nY = {y_value:.6g}",
             xy=(x_value, y_value), xytext=(12, 14), textcoords="offset points",
-            color="#f8fafc", fontsize=8,
-            bbox=dict(boxstyle="round,pad=0.35", fc="#1e293b", ec="#facc15", alpha=0.95),
+            color="#111827", fontsize=8,
+            bbox=dict(boxstyle="round,pad=0.35", fc="#ffffff", ec="#d97706", alpha=0.98),
             arrowprops=dict(arrowstyle="->", color="#facc15", lw=1.2),
             zorder=101,
         )
@@ -136,3 +138,19 @@ def build_research_workspace(state):
         return path
 
     export_button.click(export_workbook, inputs=[frame, disparity, convergence, gamma], outputs=[excel_file])
+
+
+    def export_graph_images(idx, max_disp, conv, depth_gamma):
+        if state.media is None:
+            raise gr.Error("Load media and run a preview before exporting graphs.")
+        state.cfg = state.cfg.with_overrides({
+            "disparity.max_disparity": int(max_disp),
+            "disparity.convergence": float(conv),
+            "refine.depth_gamma": float(depth_gamma),
+        })
+        frame_index = max(0, int(idx or 0))
+        result = state.preview(frame_index, state.cfg)
+        context = graphs.GraphContext(result=result, frame_width=result.depth_final.shape[1], frame_label="Frame %d" % frame_index)
+        return export_all_graphs_png(state.cfg, result, state.last_seq, context)
+
+    png_button.click(export_graph_images, inputs=[frame, disparity, convergence, gamma], outputs=[png_file])
