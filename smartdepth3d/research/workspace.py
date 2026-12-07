@@ -43,7 +43,9 @@ def build_research_workspace(state):
     data_table = gr.Dataframe(headers=["Series", "Data point", "X value", "Y value"],
                               datatype=["str", "number", "number", "number"],
                               interactive=False, wrap=False, row_count=10, col_count=(4, "fixed"),
-                              label="Numerical values used by the graph")
+                              label="Numerical values used by the graph",
+                              show_row_numbers=True)
+    selected_point = gr.Markdown("**Selected point:** Click a row in the table to locate its X–Y coordinate on the graph.")
     with gr.Row():
         export_button = gr.Button("Export all 9 graphs to Excel (.xlsx)", variant="primary")
         excel_file = gr.File(label="Excel workbook")
@@ -74,6 +76,50 @@ def build_research_workspace(state):
     outputs = [images, equation, plot, data_table, status, fingerprint]
     run.click(analyse, inputs=[frame, disparity, convergence, gamma, graph_name], outputs=outputs)
     graph_name.change(analyse, inputs=[frame, disparity, convergence, gamma, graph_name], outputs=outputs)
+
+    def locate_selected_point(evt: gr.SelectData, idx, max_disp, conv, depth_gamma, selected_graph):
+        if state.media is None:
+            raise gr.Error("Load media and run a preview before selecting a graph point.")
+        row_index = evt.index[0] if isinstance(evt.index, (tuple, list)) else evt.index
+        state.cfg = state.cfg.with_overrides({
+            "disparity.max_disparity": int(max_disp),
+            "disparity.convergence": float(conv),
+            "refine.depth_gamma": float(depth_gamma),
+        })
+        frame_index = max(0, int(idx or 0))
+        result = state.preview(frame_index, state.cfg)
+        context = graphs.GraphContext(result=result, frame_width=result.depth_final.shape[1], frame_label=f"Frame {frame_index}")
+        table = graph_dataframe(selected_graph, state.cfg, result, state.last_seq, context)
+        if row_index is None or row_index < 0 or row_index >= len(table):
+            raise gr.Error("Select a valid data row.")
+        row = table.iloc[int(row_index)]
+        figure = graphs.make_graph(selected_graph, state.cfg, result, state.last_seq, context)
+        axes = list(figure.axes)
+        if not axes:
+            raise gr.Error("The selected graph has no plottable axes.")
+        ax = axes[0]
+        x_value, y_value = float(row["X value"]), float(row["Y value"])
+        ax.scatter([x_value], [y_value], s=95, marker="o", facecolors="none",
+                   edgecolors="#facc15", linewidths=2.2, zorder=100)
+        ax.annotate(
+            f"{row['Series']}\\nX = {x_value:.6g}\\nY = {y_value:.6g}",
+            xy=(x_value, y_value), xytext=(12, 14), textcoords="offset points",
+            color="#f8fafc", fontsize=8,
+            bbox=dict(boxstyle="round,pad=0.35", fc="#1e293b", ec="#facc15", alpha=0.95),
+            arrowprops=dict(arrowstyle="->", color="#facc15", lw=1.2),
+            zorder=101,
+        )
+        return figure, (
+            f"**Selected point — {row['Series']}**  \\n"
+            f"Data point: **{int(row['Data point'])}** · "
+            f"X = **{x_value:.8g}** · Y = **{y_value:.8g}**"
+        )
+
+    data_table.select(
+        locate_selected_point,
+        inputs=[frame, disparity, convergence, gamma, graph_name],
+        outputs=[plot, selected_point],
+    )
 
     def export_workbook(idx, max_disp, conv, depth_gamma):
         if state.media is None:
