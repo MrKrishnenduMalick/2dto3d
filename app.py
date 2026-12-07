@@ -9,6 +9,7 @@ import gradio as gr
 from smartdepth3d.app_state import AppState
 from smartdepth3d.config import load_config
 from smartdepth3d.research.ui import build_research
+from smartdepth3d.research.workspace import build_research_workspace
 from smartdepth3d.studio.ui import build_studio
 from smartdepth3d.editor.ui import build_timeline_editor
 
@@ -37,7 +38,11 @@ def build_app(state: AppState = None, mode: str = "both") -> gr.Blocks:
                     with gr.Tab("3D Processing"):
                         studio_bindings = build_studio(state)
             with gr.Tab("Research Studio", visible=mode in ("both", "research")):
-                build_research(state, studio_bindings if mode in ("both", "studio") else None)
+                with gr.Tabs():
+                    with gr.Tab("Four-Column Workspace"):
+                        build_research_workspace(state)
+                    with gr.Tab("Advanced Research Tools"):
+                        build_research(state, studio_bindings if mode in ("both", "studio") else None)
     demo._sd_css = CSS
     return demo
 
