@@ -104,9 +104,17 @@ def export_all_graphs(cfg, result=None, seq=None, ctx=None):
     fd, path = tempfile.mkstemp(prefix="smartdepth3d_graph_data_", suffix=".xlsx")
     os.close(fd)
     with pd.ExcelWriter(path, engine="openpyxl") as writer:
-        metadata = pd.DataFrame(
-            [{"Parameter": key, "Value": value} for key, value in cfg.to_dict().items()]
-        )
+        def flatten(mapping, prefix=""):
+            items = []
+            for key, value in mapping.items():
+                full_key = f"{prefix}.{key}" if prefix else str(key)
+                if isinstance(value, dict):
+                    items.extend(flatten(value, full_key))
+                else:
+                    items.append({"Parameter": full_key, "Value": str(value)})
+            return items
+
+        metadata = pd.DataFrame(flatten(cfg.to_dict()))
         metadata.to_excel(writer, sheet_name="Parameters", index=False)
         for index, name in enumerate(graphs.GRAPHS, 1):
             table = graph_dataframe(name, cfg, result, seq, ctx)
