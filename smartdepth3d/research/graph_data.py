@@ -17,13 +17,7 @@ def _append(rows, name, x, y, minimum=0):
     if n == 0:
         return
     x, y = x[:n], y[:n]
-    if minimum and n < minimum:
-        # Interpolate the plotted analytical curve / histogram profile to a denser,
-        # evenly spaced representation; this is explicitly marked in the series name.
-        xi = np.linspace(float(np.nanmin(x)), float(np.nanmax(x)), minimum)
-        yi = np.interp(xi, x, y)
-        x, y = xi, yi
-        name = name + " (interpolated to 201 samples)"
+    # Export the exact native coordinates from the plotted series; do not resample.
     for i, (xv, yv) in enumerate(zip(x, y), 1):
         if np.isfinite(xv) and np.isfinite(yv):
             rows.append((name, i, float(xv), float(yv)))

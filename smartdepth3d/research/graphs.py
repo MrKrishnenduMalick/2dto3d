@@ -31,7 +31,18 @@ from ..core.stereo import _gauss_taps, splat_depth_weight  # noqa: E402
 from ..dashboard import reactive as R  # noqa: E402
 
 BG, FG, GRID = "#ffffff", "#111827", "#d1d5db"
-CUR, PREV = "#f87171", "#fbbf24"
+CUR, PREV = "#2563eb", "#ea580c"
+GRAPH_PALETTES = {
+    "depth_disparity": ("#2563eb", "#ea580c"),
+    "exponent": ("#0f766e", "#c2410c"),
+    "convergence": ("#7c3aed", "#b45309"),
+    "gaussian": ("#15803d", "#be123c"),
+    "splat": ("#0891b2", "#a16207"),
+    "depth_hist": ("#9333ea", "#c2410c"),
+    "disp_hist": ("#0e7490", "#be123c"),
+    "foreground": ("#16a34a", "#7e22ce"),
+    "temporal": ("#c2410c", "#1d4ed8"),
+}
 X = np.linspace(0, 1, 501, dtype=np.float32)
 
 
@@ -58,10 +69,10 @@ def _fig(nrows=1, ncols=1, w=6.4, h=4.2):
 
 def _style(ax):
     ax.set_facecolor(BG)
-    ax.tick_params(colors="#374151", labelsize=7)
+    ax.tick_params(colors="#374151", labelsize=8)
     for s in ax.spines.values():
         s.set_color(GRID)
-    ax.grid(color=GRID, lw=0.5)
+    ax.grid(color=GRID, lw=0.65, alpha=0.75)
     ax.title.set_color(FG)
     ax.title.set_fontsize(9)
     ax.xaxis.label.set_color("#374151")
@@ -71,7 +82,7 @@ def _style(ax):
 
 
 def _leg(ax, **kw):
-    ax.legend(fontsize=6.5, facecolor=BG, edgecolor=GRID, labelcolor="#111827", **kw)
+    ax.legend(fontsize=7, facecolor="white", edgecolor=GRID, labelcolor="#374151", framealpha=0.96, **kw)
 
 
 def _need(r, what="a processed frame"):
@@ -147,20 +158,11 @@ def _finish(fig, gid, cfg, ctx, kind, note=""):
     stale = False
     if kind in ("frame",) and ctx.result is not None and getattr(ctx.result, "config_fingerprint", None):
         stale = ctx.result.config_fingerprint != cfg.fingerprint()
-    if ctx.annotate:
-        text, col = BADGES[kind]
-        if ctx.frame_label and kind in ("frame", "video"):
-            text += f"  [{ctx.frame_label}]"
-        fig.text(0.995, 0.995, text, ha="right", va="top", fontsize=6.5, color=col, weight="bold")
-        if stale:
-            fig.text(0.5, 0.995, "STALE: frame was processed with another config - reprocess", ha="center", va="top",
-                     fontsize=7, color="#ef4444", weight="bold")
-        fig.text(0.01, 0.003, params_line(gid, cfg, kind) + (("\n" + note) if note else ""), ha="left", va="bottom",
-                 fontsize=6.2, color="#374151", family="monospace")
-        n_lines = params_line(gid, cfg, kind).count("\n") + 1 + (1 if note else 0)
-        fig.tight_layout(rect=(0, 0.035 * n_lines + 0.01, 1, 0.97))
-    else:
-        fig.tight_layout()
+    # Keep parameter/provenance text out of the graph; it belongs in the paper table.
+    if stale:
+        fig.text(0.5, 0.995, "STALE DATA — reprocess with the active configuration",
+                 ha="center", va="top", fontsize=8, color="#b91c1c", weight="bold")
+    fig.tight_layout(rect=(0, 0, 1, 0.97) if stale else None)
     fig._sd = getattr(fig, "_sd", {})
     fig._sd.update(gid=gid, kind=kind, stale=stale)
     return fig
@@ -625,6 +627,8 @@ def make_graph(name: str, cfg, result=None, seq=None, ctx: Optional[GraphContext
     if name in R.GRAPH_IDS:
         name = ID_TO_NAME[name]
     fn, needs = GRAPHS[name]
+    global CUR, PREV
+    CUR, PREV = GRAPH_PALETTES.get(NAME_TO_ID[name], ("#2563eb", "#ea580c"))
     if ctx is None:
         ctx = GraphContext()
     if result is not None and ctx.result is None:
@@ -642,7 +646,7 @@ def equations_md(cfg: SmartDepthConfig) -> str:
 
 def fig_to_array(fig, dpi: int = 100) -> np.ndarray:
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=dpi, facecolor="#ffffff", edgecolor="#ffffff")
+    fig.savefig(buf, format="png", dpi=dpi, facecolor="white", edgecolor="white")
     plt.close(fig)
     buf.seek(0)
     from PIL import Image

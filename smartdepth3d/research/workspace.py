@@ -8,6 +8,7 @@ import pandas as pd
 from ..viz import stage_images
 from . import graphs
 from .graph_data import graph_dataframe, export_all_graphs, export_all_graphs_png
+from .paper_export import export_paper_table_pdf
 
 
 def build_research_workspace(state):
@@ -49,8 +50,10 @@ def build_research_workspace(state):
     with gr.Row():
         export_button = gr.Button("Export numerical data to Excel (.xlsx)", variant="secondary")
         excel_file = gr.File(label="Excel workbook")
-        png_button = gr.Button("Download all 9 graphs (white PNGs)", variant="primary")
+        png_button = gr.Button("Download all 9 graphs (white PNGs)", variant="secondary")
         png_file = gr.File(label="Graph images ZIP")
+        paper_button = gr.Button("Export combined 4-column paper table (.pdf)", variant="primary")
+        paper_file = gr.File(label="Paper-ready PDF")
 
     def analyse(idx, max_disp, conv, depth_gamma, selected_graph):
         if state.media is None:
@@ -154,3 +157,21 @@ def build_research_workspace(state):
         return export_all_graphs_png(state.cfg, result, state.last_seq, context)
 
     png_button.click(export_graph_images, inputs=[frame, disparity, convergence, gamma], outputs=[png_file])
+
+    def export_paper_table(idx, max_disp, conv, depth_gamma):
+        if state.media is None:
+            raise gr.Error("Load an image or video in 3D Processing before exporting the paper table.")
+        state.cfg = state.cfg.with_overrides({
+            "disparity.max_disparity": int(max_disp),
+            "disparity.convergence": float(conv),
+            "refine.depth_gamma": float(depth_gamma),
+        })
+        frame_index = max(0, int(idx or 0))
+        result = state.preview(frame_index, state.cfg)
+        context = graphs.GraphContext(result=result, frame_width=result.depth_final.shape[1],
+                                      frame_label=f"Frame {frame_index}")
+        return export_paper_table_pdf(state.cfg, result, state.last_seq, context)
+
+    paper_button.click(export_paper_table,
+                       inputs=[frame, disparity, convergence, gamma],
+                       outputs=[paper_file])
