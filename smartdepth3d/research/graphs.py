@@ -8,9 +8,8 @@ The 9 Research graphs - drawn from the SAME functions and the SAME SmartDepthCon
   video / synthetic  : 9 temporal EMA uses real consecutive frames when available, else a clearly-labelled
                        "Analytical Demonstration - Synthetic Signal".
 
-Every figure carries: title, axis labels, legend, a data-source badge, the current values of the parameters it depends on
-(only those - see dashboard/reactive.py) and optional previous-configuration overlays. Each figure exposes the plotted numbers
-as `fig._sd` so tests can compare them with the engine. A graph that needs data refuses instead of drawing a placeholder.
+Every figure carries a clean academic white canvas, title, axis labels, readable ticks and an in-plot legend when needed.
+Parameters are presented separately in the Research Studio table. Each figure exposes plotted numbers as `fig._sd`.
 """
 import copy
 import io
@@ -71,7 +70,7 @@ def _style(ax):
 
 
 def _leg(ax, **kw):
-    ax.legend(fontsize=6.5, facecolor=BG, edgecolor=GRID, labelcolor="#cbd5e1", **kw)
+    ax.legend(fontsize=7, facecolor="white", edgecolor=GRID, labelcolor="#374151", framealpha=0.96, **kw)
 
 
 def _need(r, what="a processed frame"):
@@ -166,7 +165,7 @@ def depth_vs_disparity(cfg: SmartDepthConfig, ctx: Optional[GraphContext] = None
     variants = [("current  " + mapping_mode(d), d), ("linear (a=0, g=1)", _w(d, log_weight=0.0, exponent=1.0)),
                 (f"power only (g={d.exponent:g})", _w(d, log_weight=0.0)), (f"log only (k={d.log_k:g})", _w(d, log_weight=1.0))]
     sd = {"x": X, "width": w}
-    for (n, dd), col in zip(variants, [CUR, "#94a3b8", "#60a5fa", "#34d399"]):
+    for (n, dd), col in zip(variants, [CUR, "#64748b", "#60a5fa", "#34d399"]):
         y = 2 * transfer_curve(X, dd, w)
         ax.plot(X, y, label=n, color=col, lw=2.6 if n.startswith("current") else 1.2)
         sd[n.split()[0]] = y
@@ -318,7 +317,7 @@ def gaussian_kernels(cfg, ctx: Optional[GraphContext] = None):
     txt = [f"guided filter: {'ON  radius=%d eps=%g' % (r.guided_radius, r.guided_eps) if r.guided and r.enabled else 'off'}",
            f"unsharp mask: {'amount=%g sigma=%g' % (r.sharpen_amount, r.sharpen_sigma) if r.sharpen_amount > 0 and r.enabled else 'off'}",
            "", "order: bilateral -> guided -> unsharp -> Gaussians", "(bilateral runs on 8-bit depth)"]
-    a4.text(0.02, 0.95, "\n".join(txt), va="top", fontsize=7.5, color="#cbd5e1", family="monospace")
+    a4.text(0.02, 0.95, "\n".join(txt), va="top", fontsize=7.5, color="#374151", family="monospace")
     fig._sd = sd
     return _finish(fig, "gaussian", cfg, ctx, "analytical")
 
