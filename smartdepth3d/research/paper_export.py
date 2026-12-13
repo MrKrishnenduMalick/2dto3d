@@ -1,4 +1,4 @@
-"""Research PDF export: full-width parameter row above three content columns."""
+"""Research PDF export: full-width parameters row, compact equation, large image and graph columns."""
 import os
 import tempfile
 import textwrap
@@ -44,7 +44,7 @@ def _plain_equation(markdown):
     return value.replace("\\", "")
 
 
-def _fit_image(image, width=1000, height=1100):
+def _fit_image(image, width=1200, height=1200):
     """Letterbox an image on white so it remains inside its assigned table cell."""
     arr = np.asarray(image)
     if arr.ndim == 2:
@@ -66,7 +66,7 @@ def _wrapped(value, width):
 
 
 def export_paper_table_pdf(cfg, result, seq=None, ctx=None):
-    """Create one page per graph: full-width parameters row + three lower columns."""
+    """Create one page per graph: full-width parameters + compact equation + large visuals."""
     if result is None:
         raise ValueError("Run the pipeline on a real input frame before exporting.")
 
@@ -81,7 +81,7 @@ def export_paper_table_pdf(cfg, result, seq=None, ctx=None):
                 gid = graphs.NAME_TO_ID[name]
                 graph_fig = graphs.make_graph(name, cfg, result, seq, ctx)
                 graph_buffer = io.BytesIO()
-                graph_fig.savefig(graph_buffer, format="png", dpi=200,
+                graph_fig.savefig(graph_buffer, format="png", dpi=220,
                                   facecolor="white", bbox_inches="tight")
                 plt.close(graph_fig)
                 graph_buffer.seek(0)
@@ -106,15 +106,16 @@ def export_paper_table_pdf(cfg, result, seq=None, ctx=None):
                 page.suptitle(name, fontsize=16, fontweight="bold",
                               color="#111827", y=0.975)
 
-                # Two-row table: parameters span all columns; lower row has exactly 3 columns.
+                # Parameters span the page. Lower row prioritizes the output and graph.
                 gs = page.add_gridspec(
                     2, 3, left=0.025, right=0.975, top=0.89, bottom=0.075,
-                    height_ratios=[0.19, 0.81], width_ratios=[1, 1, 1],
+                    height_ratios=[0.19, 0.81],
+                    width_ratios=[0.72, 1.28, 1.75],
                     hspace=0.16, wspace=0.13
                 )
                 parameter_ax = page.add_subplot(gs[0, :])
-                output_ax = page.add_subplot(gs[1, 0])
-                equation_ax = page.add_subplot(gs[1, 1])
+                equation_ax = page.add_subplot(gs[1, 0])
+                output_ax = page.add_subplot(gs[1, 1])
                 graph_ax = page.add_subplot(gs[1, 2])
 
                 def style_cell(ax, header):
@@ -128,11 +129,10 @@ def export_paper_table_pdf(cfg, result, seq=None, ctx=None):
                         spine.set_linewidth(0.9)
 
                 style_cell(parameter_ax, "PARAMETERS — FULL-WIDTH CONFIGURATION ROW")
-                style_cell(output_ax, "1. OUTPUT IMAGE")
-                style_cell(equation_ax, "2. MATHEMATICAL EQUATION")
+                style_cell(equation_ax, "1. MATHEMATICAL EQUATION")
+                style_cell(output_ax, "2. OUTPUT IMAGE")
                 style_cell(graph_ax, "3. GRAPH")
 
-                # Wide row gives parameter text the entire usable page width.
                 parameter_ax.text(
                     0.012, 0.88, _wrapped(params, 190),
                     va="top", ha="left", fontsize=8.5,
@@ -141,25 +141,27 @@ def export_paper_table_pdf(cfg, result, seq=None, ctx=None):
                     clip_on=True
                 )
 
+                # Compact equation column: smaller type and deliberate wrapping.
+                equation_ax.text(
+                    0.055, 0.96, _wrapped(_plain_equation(equation), 36),
+                    va="top", ha="left", fontsize=7.5,
+                    color="#111827", linespacing=1.4,
+                    transform=equation_ax.transAxes, clip_on=True
+                )
+
+                # Give most of the page width to the actual output and research graph.
                 output_ax.imshow(
-                    _fit_image(stage_image), extent=(0.035, 0.965, 0.09, 0.96),
+                    _fit_image(stage_image), extent=(0.025, 0.975, 0.07, 0.96),
                     aspect="auto", interpolation="antialiased"
                 )
                 output_ax.text(
-                    0.035, 0.025, _wrapped(stage_name or "Pipeline output", 55),
+                    0.025, 0.02, _wrapped(stage_name or "Pipeline output", 65),
                     transform=output_ax.transAxes, fontsize=7,
                     color="#111827", ha="left", va="bottom", clip_on=True
                 )
 
-                equation_ax.text(
-                    0.035, 0.96, _wrapped(_plain_equation(equation), 68),
-                    va="top", ha="left", fontsize=8.5,
-                    color="#111827", linespacing=1.5,
-                    transform=equation_ax.transAxes, clip_on=True
-                )
-
                 graph_ax.imshow(
-                    _fit_image(graph_image), extent=(0.025, 0.975, 0.035, 0.97),
+                    _fit_image(graph_image), extent=(0.015, 0.985, 0.025, 0.975),
                     aspect="auto", interpolation="antialiased"
                 )
 
