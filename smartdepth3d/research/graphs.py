@@ -30,8 +30,8 @@ from ..core.refiner import DepthRefiner, ema_update  # noqa: E402
 from ..core.stereo import _gauss_taps, splat_depth_weight  # noqa: E402
 from ..dashboard import reactive as R  # noqa: E402
 
-BG, FG, GRID = "#0b0f19", "#e2e8f0", "#1e293b"
-CUR, PREV = "#f87171", "#fbbf24"
+BG, FG, GRID = "#ffffff", "#111827", "#d1d5db"
+CUR, PREV = "#2563eb", "#ea580c"
 X = np.linspace(0, 1, 501, dtype=np.float32)
 
 
@@ -58,14 +58,14 @@ def _fig(nrows=1, ncols=1, w=6.4, h=4.2):
 
 def _style(ax):
     ax.set_facecolor(BG)
-    ax.tick_params(colors="#94a3b8", labelsize=7)
+    ax.tick_params(colors="#374151", labelsize=8)
     for s in ax.spines.values():
         s.set_color(GRID)
-    ax.grid(color=GRID, lw=0.5)
+    ax.grid(color=GRID, lw=0.65, alpha=0.75)
     ax.title.set_color(FG)
     ax.title.set_fontsize(9)
-    ax.xaxis.label.set_color("#94a3b8")
-    ax.yaxis.label.set_color("#94a3b8")
+    ax.xaxis.label.set_color("#1f2937")
+    ax.yaxis.label.set_color("#1f2937")
     ax.xaxis.label.set_fontsize(8)
     ax.yaxis.label.set_fontsize(8)
 
@@ -147,20 +147,12 @@ def _finish(fig, gid, cfg, ctx, kind, note=""):
     stale = False
     if kind in ("frame",) and ctx.result is not None and getattr(ctx.result, "config_fingerprint", None):
         stale = ctx.result.config_fingerprint != cfg.fingerprint()
-    if ctx.annotate:
-        text, col = BADGES[kind]
-        if ctx.frame_label and kind in ("frame", "video"):
-            text += f"  [{ctx.frame_label}]"
-        fig.text(0.995, 0.995, text, ha="right", va="top", fontsize=6.5, color=col, weight="bold")
-        if stale:
-            fig.text(0.5, 0.995, "STALE: frame was processed with another config - reprocess", ha="center", va="top",
-                     fontsize=7, color="#ef4444", weight="bold")
-        fig.text(0.01, 0.003, params_line(gid, cfg, kind) + (("\n" + note) if note else ""), ha="left", va="bottom",
-                 fontsize=6.2, color="#94a3b8", family="monospace")
-        n_lines = params_line(gid, cfg, kind).count("\n") + 1 + (1 if note else 0)
-        fig.tight_layout(rect=(0, 0.035 * n_lines + 0.01, 1, 0.97))
-    else:
-        fig.tight_layout()
+    # Academic figure style: keep all annotations out of the plotting canvas.
+    # Parameters and provenance are presented in the separate research-table columns.
+    if stale:
+        fig.text(0.5, 0.995, "STALE DATA — reprocess with the active configuration",
+                 ha="center", va="top", fontsize=8, color="#b91c1c", weight="bold")
+    fig.tight_layout(rect=(0, 0, 1, 0.97) if stale else None)
     fig._sd = getattr(fig, "_sd", {})
     fig._sd.update(gid=gid, kind=kind, stale=stale)
     return fig
@@ -642,7 +634,7 @@ def equations_md(cfg: SmartDepthConfig) -> str:
 
 def fig_to_array(fig, dpi: int = 100) -> np.ndarray:
     buf = io.BytesIO()
-    fig.savefig(buf, format="png", dpi=dpi, facecolor=BG)
+    fig.savefig(buf, format="png", dpi=dpi, facecolor="white")
     plt.close(fig)
     buf.seek(0)
     from PIL import Image
