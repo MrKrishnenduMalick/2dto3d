@@ -31,6 +31,17 @@ from ..dashboard import reactive as R  # noqa: E402
 
 BG, FG, GRID = "#ffffff", "#111827", "#d1d5db"
 CUR, PREV = "#2563eb", "#ea580c"
+GRAPH_PALETTES = {
+    "depth_disparity": ("#2563eb", "#ea580c"),
+    "exponent": ("#0f766e", "#c2410c"),
+    "convergence": ("#7c3aed", "#b45309"),
+    "gaussian": ("#15803d", "#be123c"),
+    "splat": ("#0891b2", "#a16207"),
+    "depth_hist": ("#9333ea", "#c2410c"),
+    "disp_hist": ("#0e7490", "#be123c"),
+    "foreground": ("#16a34a", "#7e22ce"),
+    "temporal": ("#c2410c", "#1d4ed8"),
+}
 X = np.linspace(0, 1, 501, dtype=np.float32)
 
 
@@ -616,6 +627,8 @@ def make_graph(name: str, cfg, result=None, seq=None, ctx: Optional[GraphContext
     if name in R.GRAPH_IDS:
         name = ID_TO_NAME[name]
     fn, needs = GRAPHS[name]
+    global CUR, PREV
+    CUR, PREV = GRAPH_PALETTES.get(NAME_TO_ID[name], ("#2563eb", "#ea580c"))
     if ctx is None:
         ctx = GraphContext()
     if result is not None and ctx.result is None:
