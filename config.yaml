@@ -47,7 +47,7 @@ anaglyph:
   brightness_boost: 1.05
   saturation_boost: 1.0
 video:
-  max_dimension: 1280
+  max_dimension: 0  # 0 = preserve original input resolution; set a limit to downscale
   output_codec: mp4v
   output_fps: null
   output_suffix: _3d_anaglyph
