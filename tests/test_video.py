@@ -9,7 +9,7 @@ import pytest
 from smartdepth3d.config import SmartDepthConfig
 from smartdepth3d.core.depth_estimator import DepthEstimator
 from smartdepth3d.core.scenes import detect_scenes
-from smartdepth3d.core.utils import have_ffmpeg
+from smartdepth3d.core.utils import have_ffmpeg, resize_keep_aspect
 from smartdepth3d.core.video import blend_configs, process_video
 
 
@@ -102,3 +102,18 @@ def test_streaming_memory_is_flat(two_scene_video, tmp_path):
     process_video(two_scene_video, str(tmp_path / "m2.mp4"), cfg, DepthEstimator("pseudo"), max_frames=48)
     _, p48 = tracemalloc.get_traced_memory(); tracemalloc.stop()
     assert p48 < p12 * 1.5          # 4x more frames, ~same peak -> frames are not accumulated
+
+
+
+def test_resize_keep_aspect_preserves_native_resolution_by_default():
+    frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+    preserved, scale = resize_keep_aspect(frame, 0)
+    assert preserved.shape == frame.shape
+    assert scale == 1.0
+
+
+def test_resize_keep_aspect_still_honors_explicit_dimension_limit():
+    frame = np.zeros((1440, 2560, 3), dtype=np.uint8)
+    resized, scale = resize_keep_aspect(frame, 1280)
+    assert max(resized.shape[:2]) <= 1280
+    assert scale == pytest.approx(0.5)
