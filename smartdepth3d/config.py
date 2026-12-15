@@ -98,7 +98,7 @@ class AnaglyphCfg:
 
 @dataclass
 class VideoCfg:
-    max_dimension: int = 1280
+    max_dimension: int = 0  # 0 = preserve the source frame dimensions
     output_codec: str = "mp4v"
     output_fps: Optional[float] = None
     output_suffix: str = "_3d_anaglyph"
@@ -321,7 +321,7 @@ PARAM_SPECS: Dict[str, Dict[str, Any]] = {
     "stereo.edge_crop_ratio": _s("Edge crop ratio", 0.0, 1.0, 0.05, "crop = D * ratio px per side, then rescale."),
     "anaglyph.brightness_boost": _s("Brightness", 0.6, 1.6, 0.05),
     "anaglyph.saturation_boost": _s("Saturation", 0.0, 2.0, 0.05),
-    "video.max_dimension": _s("Max frame dimension", 240, 4096, 16),
+    "video.max_dimension": _s("Max frame dimension (px, 0 = original)", 0, 8192, 16),
     "video.transition_frames": _s("Scene transition frames", 0, 120, 1),
 }
 
