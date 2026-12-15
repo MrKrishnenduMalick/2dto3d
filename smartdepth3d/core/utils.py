@@ -33,10 +33,21 @@ def get_device(pref: str = "auto") -> str:
 
 
 def resize_keep_aspect(frame: np.ndarray, max_dim: int) -> Tuple[np.ndarray, float]:
+    """Optionally downscale while preserving aspect ratio.
+
+    A non-positive max_dim disables resizing and preserves native dimensions.
+    This is the default for research-quality video exports.
+    """
     h, w = frame.shape[:2]
-    scale = min(max_dim / max(h, w), 1.0)
+    if max_dim is None or int(max_dim) <= 0:
+        return frame, 1.0
+    scale = min(int(max_dim) / max(h, w), 1.0)
     if scale < 1.0:
-        frame = cv2.resize(frame, (max(2, int(w * scale)), max(2, int(h * scale))), interpolation=cv2.INTER_AREA)
+        frame = cv2.resize(
+            frame,
+            (max(2, int(w * scale)), max(2, int(h * scale))),
+            interpolation=cv2.INTER_AREA,
+        )
     return frame, scale
 
 
