@@ -377,14 +377,22 @@ def build_research(st: AppState):
 
             def apply_config(text):
                 overrides = {}
-                for line in (text or "").splitlines():
-                    if "=" not in line:
+                for line_no, line in enumerate((text or "").splitlines(), 1):
+                    line = line.strip()
+                    if not line or line.startswith("#"):
                         continue
+                    if "=" not in line:
+                        raise gr.Error(f"Line {line_no}: use parameter.path=value.")
                     key, raw = line.split("=", 1)
+                    key, raw = key.strip(), raw.strip()
+                    if not key or not raw:
+                        raise gr.Error(f"Line {line_no}: parameter and value are required.")
                     try:
-                        overrides[key.strip()] = json.loads(raw.strip())
+                        overrides[key] = json.loads(raw)
                     except json.JSONDecodeError:
-                        overrides[key.strip()] = raw.strip()
+                        overrides[key] = raw
+                if not overrides:
+                    raise gr.Error("Enter at least one parameter override.")
                 try:
                     st.cfg = st.cfg.with_overrides(overrides)
                 except Exception as exc:
