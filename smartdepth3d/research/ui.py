@@ -244,43 +244,42 @@ def build_research(st: AppState):
 
         # ------------------------------------------------------------ research data export
         with gr.Tab("Research data export"):
-            gr.Markdown("Export exact plotted X/Y coordinates, graph images, experiment archives, and the paper-oriented graph report.")
+            gr.Markdown("Export plotted coordinates, graph images, experimental sweeps and report files.")
             with gr.Row():
+                frame_export = gr.Number(value=0, precision=0, label="Frame to export")
                 export_workbook_btn = gr.Button("Export all graph data (.xlsx)")
                 workbook_file = gr.File(label="Graph data workbook")
+            with gr.Row():
                 export_graphs_btn = gr.Button("Export all graphs (.zip)")
                 graphs_file = gr.File(label="Graph PNG archive")
-            with gr.Row():
                 export_pdf_btn = gr.Button("Export paper graph report (.pdf)")
                 pdf_file = gr.File(label="Paper graph report")
 
-            def export_workbook():
+            def prepare_export_frame(frame_index):
                 need()
-                result = st.last_result or st.preview(0, st.cfg)
+                result = st.preview(max(0, int(frame_index or 0)), st.cfg)
                 context = GraphContext(result=result, frame_width=result.depth_final.shape[1],
                                        frame_label=st.media.name)
+                return result, context
+
+            def export_workbook(frame_index):
+                result, context = prepare_export_frame(frame_index)
                 from .graph_data import export_all_graphs
                 return export_all_graphs(st.cfg, result, st.last_seq, context)
 
-            def export_graph_archive():
-                need()
-                result = st.last_result or st.preview(0, st.cfg)
-                context = GraphContext(result=result, frame_width=result.depth_final.shape[1],
-                                       frame_label=st.media.name)
+            def export_graph_archive(frame_index):
+                result, context = prepare_export_frame(frame_index)
                 from .graph_data import export_all_graphs_png
                 return export_all_graphs_png(st.cfg, result, st.last_seq, context)
 
-            def export_pdf():
-                need()
-                result = st.last_result or st.preview(0, st.cfg)
-                context = GraphContext(result=result, frame_width=result.depth_final.shape[1],
-                                       frame_label=st.media.name)
+            def export_pdf(frame_index):
+                result, context = prepare_export_frame(frame_index)
                 from .paper_export import export_paper_table_pdf
                 return export_paper_table_pdf(st.cfg, result, st.last_seq, context)
 
-            export_workbook_btn.click(export_workbook, None, [workbook_file])
-            export_graphs_btn.click(export_graph_archive, None, [graphs_file])
-            export_pdf_btn.click(export_pdf, None, [pdf_file])
+            export_workbook_btn.click(export_workbook, [frame_export], [workbook_file])
+            export_graphs_btn.click(export_graph_archive, [frame_export], [graphs_file])
+            export_pdf_btn.click(export_pdf, [frame_export], [pdf_file])
 
         # ------------------------------------------------------------ experiments
         with gr.Tab("Experiments & parameter sweeps"):
