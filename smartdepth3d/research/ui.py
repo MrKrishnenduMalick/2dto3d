@@ -213,7 +213,6 @@ def build_research(st: AppState):
                         "matches_within_tolerance": bool(np.max(np.abs(error)) <= 1e-5),
                     }
                     values = np.column_stack([x, equation_y, implementation_y, np.abs(error)]).tolist()
-                    csv_rows = zip(x.tolist(), equation_y.tolist(), implementation_y.tolist(), np.abs(error).tolist())
                 else:
                     values = table[["X value", "Y value"]].to_numpy(dtype=float).tolist()
                     verification = {
@@ -223,7 +222,6 @@ def build_research(st: AppState):
                         "data_source": getattr(figure, "_sd", {}).get("kind", "unknown"),
                         "configuration_fingerprint": cfg.fingerprint(),
                     }
-                    csv_rows = ((float(row[0]), float(row[1]), "", "") for row in values)
 
                 fd_csv, csv_path = tempfile.mkstemp(prefix="smartdepth3d_graph_", suffix=".csv")
                 os.close(fd_csv)
@@ -242,7 +240,6 @@ def build_research(st: AppState):
                 figure.savefig(png_path, dpi=200, bbox_inches="tight")
                 plt.close(figure)
                 equation_text = equation_block(graph_id, cfg, context)
-                equation_source, _equation_details = equation_parts(graph_id, cfg, context)
                 return equation_text, verification, figure, values, csv_path, png_path
 
             graph_inputs = [graph_select, disparity_control, convergence_control, exponent_control,
