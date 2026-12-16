@@ -145,7 +145,8 @@ def build_research(st: AppState, studio_bindings=None):
                 x = np.linspace(0.0, 1.0, 501, dtype=np.float32)
                 frame_width = st.media.frames[0].shape[1] if st.media else cfg.disparity.reference_width
                 d_eff = effective_D(cfg.disparity, frame_width)
-                implementation = np.asarray(transfer_curve(x, cfg.disparity, d_eff), dtype=np.float64)
+                # Match the production curve exactly, including its float32 implementation and epsilon terms.
+                implementation = np.asarray(transfer_curve(x, cfg.disparity, frame_width), dtype=np.float64)
                 # Independent scalar equation evaluation, mirroring the documented mathematical definition.
                 c0 = float(cfg.disparity.convergence)
                 g0 = float(cfg.disparity.exponent)
@@ -154,7 +155,7 @@ def build_research(st: AppState, studio_bindings=None):
                 m0 = max(c0, 1.0 - c0)
                 def f_value(value):
                     value = np.maximum(np.asarray(value, dtype=np.float64), 0.0)
-                    log_part = np.log1p(k0 * value) / np.log1p(k0)
+                    log_part = np.log1p(k0 * value) / (np.log1p(k0) + 1e-8)
                     return a0 * log_part + (1.0 - a0) * np.power(value, g0)
                 numerator = np.sign(x.astype(np.float64) - c0) * (d_eff / 2.0) * f_value(np.abs(x - c0))
                 equation_y = numerator / (f_value(m0) + 1e-8)
@@ -181,12 +182,16 @@ def build_research(st: AppState, studio_bindings=None):
                     ax = figure.axes[0]
                     ax.clear()
                     ax.plot(x, equation_y, label="Mathematical equation", linewidth=2)
-                    ax.plot(x, implementation, "--", label="Production transfer_curve()", linewidth=1.8)
+                    ax.plot(x, implementation, "--", label="Production disparity mapping (2 × transfer_curve())", linewidth=1.8)
                     ax.set_title("Equation vs production implementation")
                     ax.set_xlabel("Normalized depth x")
                     ax.set_ylabel("Disparity shift (pixels)")
                     ax.grid(True, alpha=0.25)
                     ax.legend()
+                # The disparity graph's plotted ordinate is inter-eye relative parallax (2*s),
+                # while transfer_curve returns the per-eye shift s. Compare like-for-like quantities.
+                equation_y = equation_y * 2.0
+                implementation = implementation * 2.0
                 error = equation_y - implementation
                 import matplotlib.pyplot as plt
                 fd_csv, csv_path = tempfile.mkstemp(prefix="smartdepth3d_graph_", suffix=".csv")
