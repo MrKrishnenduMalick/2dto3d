@@ -124,7 +124,6 @@ def build_research(st: AppState, studio_bindings=None):
                 import tempfile
                 from ..core.disparity import transfer_curve, effective_D
                 from ..dashboard.equations import equation_block
-                from .graph_data import graph_dataframe
                 st.cfg = st.cfg.with_overrides({
                     "disparity.max_disparity": int(max_disp),
                     "disparity.convergence": float(convergence),
@@ -135,7 +134,8 @@ def build_research(st: AppState, studio_bindings=None):
                 cfg = st.cfg
                 # Mathematical and implementation outputs share the exact implementation domain.
                 x = np.linspace(0.0, 1.0, 501, dtype=np.float32)
-                d_eff = effective_D(cfg.disparity, st.media.frames[0].shape[1] if st.media else cfg.disparity.reference_width)
+                frame_width = st.media.frames[0].shape[1] if st.media else cfg.disparity.reference_width
+                d_eff = effective_D(cfg.disparity, frame_width)
                 implementation = np.asarray(transfer_curve(x, cfg.disparity, d_eff), dtype=np.float64)
                 # Independent scalar equation evaluation, mirroring the documented mathematical definition.
                 c0 = float(cfg.disparity.convergence)
@@ -149,20 +149,26 @@ def build_research(st: AppState, studio_bindings=None):
                     return a0 * log_part + (1.0 - a0) * np.power(value, g0)
                 numerator = np.sign(x.astype(np.float64) - c0) * (d_eff / 2.0) * f_value(np.abs(x - c0))
                 equation_y = numerator / (f_value(m0) + 1e-8)
-                # Use the pipeline's result only for graphs that are based on processed media.
+                # The equation check is analytical and can run without an image.
+                # Image-derived graphs require an actual pipeline run.
+                graph_id = graphs.NAME_TO_ID[name]
+                needs_frame = graph_id in ('depth_hist', 'disp_hist', 'foreground')
                 result = None
-                if st.media is not None:
-                    frame_index = 0
-                    result = st.preview(frame_index, cfg)
+                if needs_frame:
+                    need()
+                    result = st.preview(0, cfg)
                 context = GraphContext(
                     result=result,
                     frame_width=result.depth_final.shape[1] if result is not None else
                                 (st.media.frames[0].shape[1] if st.media else None),
                     frame_label=st.media.name if st.media else "Analytical domain"
                 )
-                figure = graphs.make_graph(name, cfg, result, st.last_seq, context)
+                try:
+                    figure = graphs.make_graph(name, cfg, result, st.last_seq, context)
+                except ValueError as exc:
+                    raise gr.Error(str(exc))
                 # For disparity graphs, overlay the independent equation and exact production implementation.
-                if graphs.NAME_TO_ID.get(name) == "depth_disparity":
+                if graph_id == 'depth_disparity':
                     ax = figure.axes[0]
                     ax.clear()
                     ax.plot(x, equation_y, label="Mathematical equation", linewidth=2)
@@ -184,7 +190,7 @@ def build_research(st: AppState, studio_bindings=None):
                 os.close(fd_png)
                 figure.savefig(png_path, dpi=200, bbox_inches="tight")
                 plt.close(figure)
-                equation_text = equation_block("depth_disparity", cfg, context)
+                equation_text = equation_block(graph_id, cfg, context)
                 verification = {
                     "comparison": "Independent scalar equation vs production transfer_curve",
                     "max_absolute_error_px": float(np.max(np.abs(error))),
