@@ -383,7 +383,6 @@ def build_research(st: AppState, studio_bindings=None):
                 return st.cfg.to_dict(), f"Applied {len(overrides)} override(s). Fingerprint: `{st.cfg.fingerprint()}`"
 
             def save_config():
-                import json
                 import tempfile
                 handle = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".json",
                                                      prefix="smartdepth3d_config_", delete=False)
