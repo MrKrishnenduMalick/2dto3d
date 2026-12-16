@@ -4,7 +4,9 @@ The UI is intentionally small: run the pipeline, explore one research graph,
 compare the plotted series with an independently evaluated implementation
 where supported, then export the exact plotted X/Y data and run metadata.
 """
+import csv
 import json
+import os
 import tempfile
 
 import gradio as gr
