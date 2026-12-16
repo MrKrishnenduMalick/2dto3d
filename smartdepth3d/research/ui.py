@@ -15,6 +15,48 @@ from .metrics import stage_metrics
 
 
 def build_research(st: AppState, studio_bindings=None):
+    """Build the self-contained, research-only interface."""
+    gr.Markdown(
+        "Run reproducible experiments on uploaded images or videos. "
+        "Analytical curves are explicitly labelled; processed-data graphs require an actual pipeline run."
+    )
+    fp = gr.Markdown(f"Configuration fingerprint: `{st.cfg.fingerprint()}`")
+
+    # Research Studio owns media loading; it no longer depends on the commercial editor.
+    with gr.Row():
+        model = gr.Dropdown(
+            choices=["depth-anything-v2-small", "depth-anything-v2-base",
+                     "depth-anything-v2-large", "pseudo"],
+            value=st.cfg.depth.model, label="Depth backend"
+        )
+        load_model_btn = gr.Button("Load depth model")
+        model_status = gr.Markdown("Model not loaded yet.")
+    with gr.Row():
+        media_input = gr.File(
+            label="Upload research image or video",
+            file_types=["image", "video"], type="filepath"
+        )
+        load_media_btn = gr.Button("Load input", variant="primary")
+        media_status = gr.Markdown("No input loaded.")
+
+    def load_backend(name):
+        return st.load_model(name)
+
+    load_model_btn.click(load_backend, [model], [model_status])
+
+    def load_input(path):
+        if not path:
+            raise gr.Error("Upload an image or video first.")
+        try:
+            media = st.load_media(path)
+        except Exception as exc:
+            raise gr.Error(f"Could not load input: {exc}")
+        return f"Loaded **{media.name}** · {media.kind} · {media.size[0]} × {media.size[1]} · {media.n_frames} frame(s)"
+
+    load_media_btn.click(load_input, [media_input], [media_status])
+
+    # The existing analysis modules below use the same AppState and core pipeline.
+
     gr.Markdown("Research mode runs the **same engine and the same configuration** as Studio "
                 "(see the fingerprint). Nothing here is simulated; every figure/metric is computed from a real run.")
     fp = gr.Markdown(f"config fingerprint `{st.cfg.fingerprint()}`")
