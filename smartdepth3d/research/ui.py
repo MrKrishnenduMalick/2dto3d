@@ -56,38 +56,40 @@ def build_research(st: AppState, studio_bindings=None):
             raise gr.Error("Load an image or video in Research Studio first.")
 
         # ------------------------------------------------------------ stages
-        with gr.Tab("Pipeline stages"):
+        with gr.Tab("Pipeline results"):
             with gr.Row():
-                r_idx = gr.Number(value=0, precision=0, label="Selected video frame index")
-                run_btn = gr.Button("Run pipeline on this frame", variant="primary")
-            gallery = gr.Gallery(label="All stages (processing order)", columns=4, height=520, object_fit="contain")
+                r_idx = gr.Number(value=0, precision=0, label="Selected frame index")
+                run_btn = gr.Button("Run pipeline", variant="primary")
+            gallery = gr.Gallery(label="Actual pipeline stages", columns=4, height=480, object_fit="contain")
             with gr.Row():
-                sa = gr.Dropdown([], label="Compare A")
-                sb = gr.Dropdown([], label="Compare B")
-            cmp_img = gr.Image(label="Side by side", height=360)
-            metrics_json = gr.JSON(label="Measured metrics")
+                sa = gr.Dropdown([], label="Compare stage A")
+                sb = gr.Dropdown([], label="Compare stage B")
+            cmp_img = gr.Image(label="Stage comparison", height=320)
+            metrics_json = gr.JSON(label="Measured pipeline metrics")
             state_stages = gr.State({})
 
             def run_stages(idx):
                 need()
-                r = st.preview(idx, st.cfg)
-                imgs = stage_images(r)
-                names = list(imgs)
-                return ([(v, k) for k, v in imgs.items()], gr.update(choices=names, value=names[1]),
-                        gr.update(choices=names, value=names[-1]), imgs, stage_metrics(r),
-                        f"config fingerprint `{st.cfg.fingerprint()}`")
+                result = st.preview(idx, st.cfg)
+                images = stage_images(result)
+                names = list(images)
+                return ([(value, key) for key, value in images.items()],
+                        gr.update(choices=names, value=names[1]),
+                        gr.update(choices=names, value=names[-1]),
+                        images, stage_metrics(result),
+                        f"Configuration fingerprint: `{st.cfg.fingerprint()}`")
             run_btn.click(run_stages, [r_idx], [gallery, sa, sb, state_stages, metrics_json, fp])
 
-            def compare(a, b, imgs):
-                if not imgs or a not in imgs or b not in imgs:
+            def compare_stages(a, b, images):
+                if not images or a not in images or b not in images:
                     return None
-                h = min(imgs[a].shape[0], imgs[b].shape[0])
                 import cv2
-                rs = lambda x: cv2.resize(x, (int(x.shape[1] * h / x.shape[0]), h))
                 from ..viz import side_by_side
-                return side_by_side((rs(imgs[a]), a), (rs(imgs[b]), b))
-            sa.change(compare, [sa, sb, state_stages], [cmp_img])
-            sb.change(compare, [sa, sb, state_stages], [cmp_img])
+                height = min(images[a].shape[0], images[b].shape[0])
+                resize = lambda image: cv2.resize(image, (int(image.shape[1] * height / image.shape[0]), height))
+                return side_by_side((resize(images[a]), a), (resize(images[b]), b))
+            sa.change(compare_stages, [sa, sb, state_stages], [cmp_img])
+            sb.change(compare_stages, [sa, sb, state_stages], [cmp_img])
 
         # ------------------------------------------------------------ graphs
         with gr.Tab("Equations, graphs & verification"):
