@@ -1,411 +1,439 @@
-"""Research-only Gradio interface for reproducible SmartDepth3D experiments."""
+"""Research-only Gradio interface for collecting reproducible SmartDepth3D evidence.
+
+The UI is intentionally small: run the pipeline, explore one research graph,
+compare the plotted series with an independently evaluated implementation
+where supported, then export the exact plotted X/Y data and run metadata.
+"""
+import csv
 import json
-from typing import List
+import os
+import tempfile
 
 import gradio as gr
 import numpy as np
 
 from ..app_state import AppState
-from ..config import PARAM_SPECS, SmartDepthConfig
-from ..viz import stage_images
-from . import experiments as ex
-from . import graphs, surface
+from ..config import SmartDepthConfig
+from ..core.disparity import transfer_curve
+from ..dashboard.equations import equation_block
+from ..viz import stage_images, side_by_side
+from . import graphs, experiments as ex
 from .graphs import GraphContext
+from .graph_data import graph_dataframe
 from .metrics import stage_metrics
 
 
-def build_research(st: AppState):
-    """Self-contained research-only Gradio interface."""
-    gr.Markdown(
-        "Research Studio collects reproducible evidence from the SmartDepth3D pipeline. "
-        "Analytical curves are distinguished from measurements that require a real input run."
-    )
-    fp = gr.Markdown(f"Configuration fingerprint: `{st.cfg.fingerprint()}`")
+def _write_csv(path, rows, headers):
+    fd, output = tempfile.mkstemp(prefix="smartdepth3d_research_", suffix=path)
+    os.close(fd)
+    with open(output, "w", newline="", encoding="utf-8") as stream:
+        writer = csv.writer(stream)
+        writer.writerow(headers)
+        writer.writerows(rows)
+    return output
 
+
+def _graph_domain(graph_id, cfg, context):
+    """Return the common domain for the equation and engine implementations."""
+    if graph_id in ("depth_disparity", "exponent", "convergence",
+                    "foreground", "temporal"):
+        return np.linspace(0.0, 1.0, 501, dtype=np.float32)
+    if graph_id == "splat":
+        s = cfg.stereo
+        return np.linspace(-s.splat_radius - 0.5, s.splat_radius + 0.5, 201)
+    return None
+
+
+def _verify_disparity(cfg, width):
+    """Compare an independent float64 transcription to the production float32 API."""
+    x = np.linspace(0.0, 1.0, 501, dtype=np.float32)
+    d = cfg.disparity
+    D = float(d.max_disparity) if not width or not d.reference_width else (
+        float(d.max_disparity) * int(width) / float(d.reference_width)
+    )
+    c, a, k, g = map(float, (d.convergence, d.log_weight, d.log_k, d.exponent))
+    m = max(c, 1.0 - c)
+
+    def F(value):
+        value = np.maximum(np.asarray(value, dtype=np.float64), 0.0)
+        log = np.log1p(k * value) / (np.log1p(k) + 1e-8)
+        return a * log + (1.0 - a) * np.power(value, g)
+
+    y_math = np.sign(x.astype(np.float64) - c) * D * (
+        F(np.abs(x.astype(np.float64) - c)) / (F(m) + 1e-8)
+    )
+    y_code = 2.0 * np.asarray(transfer_curve(x, d, width), dtype=np.float64)
+    err = y_math - y_code
+    return x, y_math, y_code, err
+
+
+def build_research(st: AppState):
+    """Build a compact research data collection interface."""
+    gr.Markdown(
+        "Upload an input, run the real pipeline, inspect research graphs, "
+        "change parameters, verify equation/code agreement where supported, and export data."
+    )
+    fingerprint = gr.Markdown(f"**Configuration:** `{st.cfg.fingerprint()}`")
     with gr.Row():
-        model = gr.Dropdown(
-            choices=["depth-anything-v2-small", "depth-anything-v2-base",
-                     "depth-anything-v2-large", "pseudo"],
+        backend = gr.Dropdown(
+            ["depth-anything-v2-small", "depth-anything-v2-base",
+             "depth-anything-v2-large", "pseudo"],
             value=st.cfg.depth.model, label="Depth backend"
         )
-        load_model_btn = gr.Button("Load depth model")
-        model_status = gr.Markdown("Model not loaded.")
+        load_backend = gr.Button("Load backend")
+        backend_status = gr.Markdown("Backend not loaded.")
     with gr.Row():
-        media_input = gr.File(label="Research input (image/video)", file_types=["image", "video"], type="filepath")
-        load_media_btn = gr.Button("Load input", variant="primary")
+        media = gr.File(label="Input image or video", file_types=["image", "video"], type="filepath")
+        load_media = gr.Button("Load input", variant="primary")
         media_status = gr.Markdown("No input loaded.")
 
-    def load_backend(name):
+    def do_load_backend(name):
         return st.load_model(name)
 
-    load_model_btn.click(load_backend, [model], [model_status])
-
-    def load_input(path):
+    def do_load_media(path):
         if not path:
             raise gr.Error("Upload an image or video first.")
         try:
-            media = st.load_media(path)
+            item = st.load_media(path)
         except Exception as exc:
             raise gr.Error(f"Could not load input: {exc}")
-        return f"Loaded **{media.name}** · {media.kind} · {media.size[0]} × {media.size[1]} · {media.n_frames} frame(s)"
+        return f"Loaded {item.name} · {item.kind} · {item.size[0]}×{item.size[1]} · {item.n_frames} frame(s)"
 
-    load_media_btn.click(load_input, [media_input], [media_status])
-
-    def need():
-        if st.media is None:
-            raise gr.Error("Load an image or video in Research Studio first.")
+    load_backend.click(do_load_backend, [backend], [backend_status])
+    load_media.click(do_load_media, [media], [media_status])
 
     with gr.Tabs():
-        # ------------------------------------------------------------ stages
-        with gr.Tab("Pipeline results"):
+        with gr.Tab("Run & inspect"):
             with gr.Row():
-                r_idx = gr.Number(value=0, precision=0, label="Selected frame index")
-                run_btn = gr.Button("Run pipeline", variant="primary")
-            gallery = gr.Gallery(label="Actual pipeline stages", columns=4, height=480, object_fit="contain")
+                frame_index = gr.Number(value=0, precision=0, label="Frame index")
+                run_pipeline = gr.Button("Run pipeline", variant="primary")
+            outputs_gallery = gr.Gallery(label="Actual pipeline stages", columns=4, height=420)
             with gr.Row():
-                sa = gr.Dropdown([], label="Compare stage A")
-                sb = gr.Dropdown([], label="Compare stage B")
-            cmp_img = gr.Image(label="Stage comparison", height=320)
-            metrics_json = gr.JSON(label="Measured pipeline metrics")
-            state_stages = gr.State({})
+                stage_a = gr.Dropdown(label="Compare stage A", choices=[])
+                stage_b = gr.Dropdown(label="Compare stage B", choices=[])
+            stage_comparison = gr.Image(label="Stage comparison")
+            measured_metrics = gr.JSON(label="Measured metrics")
+            stage_state = gr.State({})
 
-            def run_stages(idx):
-                need()
-                result = st.preview(idx, st.cfg)
+            def run_one(index):
+                if st.media is None:
+                    raise gr.Error("Load an image or video first.")
+                result = st.preview(max(0, int(index or 0)), st.cfg)
                 images = stage_images(result)
-                names = list(images)
+                keys = list(images)
                 return ([(value, key) for key, value in images.items()],
-                        gr.update(choices=names, value=names[1]),
-                        gr.update(choices=names, value=names[-1]),
+                        gr.update(choices=keys, value=keys[0] if keys else None),
+                        gr.update(choices=keys, value=keys[-1] if keys else None),
                         images, stage_metrics(result),
-                        f"Configuration fingerprint: `{st.cfg.fingerprint()}`")
-            run_btn.click(run_stages, [r_idx], [gallery, sa, sb, state_stages, metrics_json, fp])
+                        f"**Configuration:** `{st.cfg.fingerprint()}`")
 
-            def compare_stages(a, b, images):
-                if not images or a not in images or b not in images:
+            run_pipeline.click(run_one, [frame_index],
+                               [outputs_gallery, stage_a, stage_b, stage_state, measured_metrics, fingerprint])
+
+            def compare(a, b, image_map):
+                if not image_map or a not in image_map or b not in image_map:
                     return None
                 import cv2
-                from ..viz import side_by_side
-                height = min(images[a].shape[0], images[b].shape[0])
-                resize = lambda image: cv2.resize(image, (int(image.shape[1] * height / image.shape[0]), height))
-                return side_by_side((resize(images[a]), a), (resize(images[b]), b))
-            sa.change(compare_stages, [sa, sb, state_stages], [cmp_img])
-            sb.change(compare_stages, [sa, sb, state_stages], [cmp_img])
+                h = min(image_map[a].shape[0], image_map[b].shape[0])
+                resize = lambda im: cv2.resize(im, (max(1, int(im.shape[1] * h / im.shape[0])), h))
+                return side_by_side((resize(image_map[a]), a), (resize(image_map[b]), b))
 
-        # ------------------------------------------------------------ graphs
-        with gr.Tab("Equations, graphs & verification"):
+            stage_a.change(compare, [stage_a, stage_b, stage_state], [stage_comparison])
+            stage_b.change(compare, [stage_a, stage_b, stage_state], [stage_comparison])
+
+        with gr.Tab("Graphs & equation verification"):
             gr.Markdown(
-                "Change the equation parameters below. The theoretical curve and the production "
-                "implementation curve are sampled on the same X values, then compared numerically."
+                "Choose a research graph and change only its relevant parameters. "
+                "Plots update on slider release. Source labels distinguish analytical, measured, "
+                "video-derived and synthetic demonstration data."
             )
-            with gr.Row():
-                graph_select = gr.Dropdown(choices=list(graphs.GRAPHS), value=list(graphs.GRAPHS)[0], label="Research equation / algorithm")
-                disparity_control = gr.Slider(1, 100, value=st.cfg.disparity.max_disparity, step=1, label="Maximum disparity")
-                convergence_control = gr.Slider(0, 1, value=st.cfg.disparity.convergence, step=0.01, label="Convergence")
-                exponent_control = gr.Slider(0.2, 2, value=st.cfg.disparity.exponent, step=0.05, label="Exponent")
-            with gr.Row():
-                log_weight_control = gr.Slider(0, 1, value=st.cfg.disparity.log_weight, step=0.05, label="Log / power blend")
-                log_k_control = gr.Slider(0.1, 10, value=st.cfg.disparity.log_k, step=0.1, label="Log strength")
-            with gr.Row():
-                smooth_control = gr.Slider(0, 31, value=st.cfg.disparity.smooth_kernel, step=2, label="Disparity smoothing kernel")
-                bilateral_d_control = gr.Slider(1, 31, value=st.cfg.refine.bilateral_d, step=2, label="Bilateral diameter")
-                bilateral_color_control = gr.Slider(1, 255, value=st.cfg.refine.bilateral_sigma_color, step=1, label="Bilateral colour sigma")
-                bilateral_space_control = gr.Slider(1, 255, value=st.cfg.refine.bilateral_sigma_space, step=1, label="Bilateral space sigma")
-                run_graph_btn = gr.Button("Update equation and algorithm graphs", variant="primary")
-            equation_view = gr.Markdown()
-            verification_view = gr.JSON(label="Equation / implementation comparison")
-            graph_view = gr.Plot(label="Theoretical and implementation curves")
-            xy_table = gr.Dataframe(
-                headers=["X", "Equation Y", "Implementation Y", "Absolute error"],
-                datatype=["number", "number", "number", "number"],
-                interactive=False, label="Numerical X/Y values"
+            graph_names = list(graphs.GRAPHS)
+            graph_choice = gr.Dropdown(graph_names, value=graph_names[0], label="Research graph")
+            frame_choice = gr.Number(value=0, precision=0, label="Frame index (for measured graphs)")
+            with gr.Accordion("Disparity equation parameters", open=True):
+                with gr.Row():
+                    max_disp = gr.Slider(1, 100, value=st.cfg.disparity.max_disparity, step=1, label="Maximum disparity D")
+                    convergence = gr.Slider(0.05, 0.95, value=st.cfg.disparity.convergence, step=0.01, label="Convergence c")
+                    exponent = gr.Slider(0.2, 2.0, value=st.cfg.disparity.exponent, step=0.05, label="Exponent g")
+                with gr.Row():
+                    log_weight = gr.Slider(0, 1, value=st.cfg.disparity.log_weight, step=0.05, label="Log blend a")
+                    log_k = gr.Slider(0.1, 10, value=st.cfg.disparity.log_k, step=0.1, label="Log strength k")
+                    smooth = gr.Slider(0, 31, value=st.cfg.disparity.smooth_kernel, step=2, label="Disparity smoothing")
+            with gr.Accordion("Depth refinement parameters", open=False):
+                with gr.Row():
+                    gamma = gr.Slider(0.2, 3.0, value=st.cfg.refine.depth_gamma, step=0.05, label="Depth gamma")
+                    boost = gr.Slider(1.0, 2.0, value=st.cfg.refine.foreground_boost, step=0.05, label="Foreground boost")
+                    percentile = gr.Slider(50, 99, value=st.cfg.refine.foreground_percentile, step=1, label="Foreground percentile")
+                with gr.Row():
+                    bilateral_enabled = gr.Checkbox(value=st.cfg.refine.bilateral, label="Bilateral filter")
+                    bilateral_d = gr.Slider(1, 31, value=st.cfg.refine.bilateral_d, step=2, label="Bilateral diameter")
+                    sigma_color = gr.Slider(1, 255, value=st.cfg.refine.bilateral_sigma_color, step=1, label="Bilateral sigma colour")
+                    sigma_space = gr.Slider(1, 255, value=st.cfg.refine.bilateral_sigma_space, step=1, label="Bilateral sigma space")
+            with gr.Accordion("Splatting and temporal parameters", open=False):
+                with gr.Row():
+                    warp_mode = gr.Dropdown(["soft", "hard", "backward"], value=st.cfg.stereo.warp_mode, label="Warp mode")
+                    splat_sigma = gr.Slider(0.1, 5, value=st.cfg.stereo.splat_sigma, step=0.1, label="Splat sigma")
+                    splat_radius = gr.Slider(1, 6, value=st.cfg.stereo.splat_radius, step=1, label="Splat radius")
+                    depth_sharpness = gr.Slider(0, 20, value=st.cfg.stereo.splat_depth_sharpness, step=0.5, label="Depth weight sharpness")
+                with gr.Row():
+                    temporal_enabled = gr.Checkbox(value=st.cfg.refine.temporal_enabled, label="Temporal EMA")
+                    temporal_alpha = gr.Slider(0, 0.99, value=st.cfg.refine.temporal_alpha, step=0.01, label="EMA alpha")
+            update_graph = gr.Button("Update graph & verify", variant="primary")
+            current_equation = gr.Markdown()
+            provenance = gr.Markdown()
+            plot = gr.Plot(label="Research graph")
+            verification = gr.JSON(label="Equation / implementation verification")
+            difference_plot = gr.Plot(label="Equation minus implementation (when independently verifiable)")
+            xy_data = gr.Dataframe(
+                headers=["Series", "Point", "X", "Y", "Equation Y", "Implementation Y", "Absolute error"],
+                datatype=["str", "number", "number", "number", "number", "number", "number"],
+                interactive=False, label="Exact plotted X/Y coordinates"
             )
-            graph_csv = gr.File(label="Download graph data (CSV)")
-            graph_png = gr.File(label="Download graph (PNG)")
+            csv_download = gr.File(label="Download graph coordinates & verification (CSV)")
+            png_download = gr.File(label="Download graph (PNG)")
+            metadata_download = gr.File(label="Download experiment metadata (JSON)")
 
-            def graph_analysis(name, max_disp, convergence, exponent, log_weight, log_k, smooth_kernel, bilateral_d, bilateral_color, bilateral_space):
-                import csv
-                import os
-                import tempfile
-                from ..core.disparity import transfer_curve, effective_D
-                from ..dashboard.equations import equation_block
-                from .graph_data import graph_dataframe
+            graph_inputs = [graph_choice, frame_choice, max_disp, convergence, exponent, log_weight, log_k,
+                            smooth, gamma, boost, percentile, bilateral_enabled, bilateral_d,
+                            sigma_color, sigma_space, warp_mode, splat_sigma, splat_radius,
+                            depth_sharpness, temporal_enabled, temporal_alpha]
 
-                # Keep the selected parameters as the active configuration for all subsequent exports.
-                st.cfg = st.cfg.with_overrides({
-                    "disparity.max_disparity": int(max_disp),
-                    "disparity.convergence": float(convergence),
-                    "disparity.exponent": float(exponent),
-                    "disparity.log_weight": float(log_weight),
-                    "disparity.log_k": float(log_k),
-                    "disparity.smooth_kernel": int(smooth_kernel),
-                    "refine.bilateral_d": int(bilateral_d),
-                    "refine.bilateral_sigma_color": float(bilateral_color),
-                    "refine.bilateral_sigma_space": float(bilateral_space),
-                })
-                cfg = st.cfg
-                graph_id = graphs.NAME_TO_ID[name]
-                result = None
-                if st.media is not None:
-                    result = st.preview(0, cfg)
-                elif graph_id in ("depth_hist", "disp_hist", "foreground"):
-                    raise gr.Error("This graph requires a loaded image/video and an actual pipeline run.")
-
-                context = GraphContext(
-                    result=result,
-                    frame_width=result.depth_final.shape[1] if result is not None else
-                                (st.media.frames[0].shape[1] if st.media else cfg.disparity.reference_width or None),
-                    frame_label=st.media.name if st.media else "Analytical domain"
-                )
+            def analyse_graph(name, frame_no, D, c, g, a, k, smooth_k, gamma_v, boost_v, pct,
+                              bilateral_on, bilateral_d_v, sc, ss, warp, splat_sig, radius, sharp, ema_on, alpha):
+                if st.media is None and graphs.NAME_TO_ID[name] in ("depth_hist", "disp_hist", "foreground"):
+                    raise gr.Error("This graph requires a real processed frame. Upload media first.")
+                overrides = {
+                    "disparity.max_disparity": int(D), "disparity.convergence": float(c),
+                    "disparity.exponent": float(g), "disparity.log_weight": float(a),
+                    "disparity.log_k": float(k), "disparity.smooth_kernel": int(smooth_k),
+                    "refine.depth_gamma": float(gamma_v), "refine.foreground_boost": float(boost_v),
+                    "refine.foreground_percentile": float(pct), "refine.bilateral": bool(bilateral_on),
+                    "refine.bilateral_d": int(bilateral_d_v),
+                    "refine.bilateral_sigma_color": float(sc), "refine.bilateral_sigma_space": float(ss),
+                    "stereo.warp_mode": warp, "stereo.splat_sigma": float(splat_sig),
+                    "stereo.splat_radius": int(radius), "stereo.splat_depth_sharpness": float(sharp),
+                    "refine.temporal_enabled": bool(ema_on), "refine.temporal_alpha": float(alpha),
+                }
                 try:
-                    figure = graphs.make_graph(name, cfg, result, st.last_seq, context)
-                    table = graph_dataframe(name, cfg, result, st.last_seq, context)
-                except ValueError as exc:
+                    cfg = st.cfg.with_overrides(overrides)
+                except Exception as exc:
+                    raise gr.Error(f"Invalid parameter combination: {exc}")
+                st.cfg = cfg
+                gid = graphs.NAME_TO_ID[name]
+                result = None
+                seq = None
+                if st.media is not None:
+                    idx = max(0, int(frame_no or 0))
+                    result = st.preview(idx, cfg)
+                    if st.media.kind == "video" and gid == "temporal":
+                        frames = st.load_clip(idx, 8)
+                        if len(frames) > 1:
+                            seq = st.run_sequence(frames, cfg)
+                width = result.depth_final.shape[1] if result is not None else (cfg.disparity.reference_width or None)
+                ctx = GraphContext(result=result, frame_width=width,
+                                   frame_label=st.media.name if st.media else "Analytical domain")
+                try:
+                    fig = graphs.make_graph(name, cfg, result, seq, ctx)
+                    table = graph_dataframe(name, cfg, result, seq, ctx)
+                    eq = equation_block(gid, cfg, ctx)
+                except (ValueError, KeyError) as exc:
                     raise gr.Error(str(exc))
-
-                # The disparity transfer has an independent scalar evaluator. Other graphs
-                # export their own plotted X/Y series and are explicitly labelled as visual
-                # analysis until a separate parity evaluator exists for their algorithms.
-                if graph_id == "depth_disparity":
-                    x = np.linspace(0.0, 1.0, 501, dtype=np.float32)
-                    frame_width = context.frame_width
-                    d_eff = effective_D(cfg.disparity, frame_width)
-                    implementation_y = np.asarray(
-                        transfer_curve(x, cfg.disparity, frame_width), dtype=np.float64
-                    ) * 2.0
-                    c0 = float(cfg.disparity.convergence)
-                    g0 = float(cfg.disparity.exponent)
-                    a0 = float(cfg.disparity.log_weight)
-                    k0 = float(cfg.disparity.log_k)
-                    m0 = max(c0, 1.0 - c0)
-
-                    def f_value(value):
-                        value = np.maximum(np.asarray(value, dtype=np.float64), 0.0)
-                        log_part = np.log1p(k0 * value) / (np.log1p(k0) + 1e-8)
-                        return a0 * log_part + (1.0 - a0) * np.power(value, g0)
-
-                    equation_y = (
-                        np.sign(x.astype(np.float64) - c0) * (d_eff / 2.0)
-                        * f_value(np.abs(x.astype(np.float64) - c0))
-                        / (f_value(m0) + 1e-8)
-                    ) * 2.0
-                    error = equation_y - implementation_y
-                    ax = figure.axes[0]
-                    ax.clear()
-                    ax.plot(x, equation_y, label="Independent mathematical equation", linewidth=2)
-                    ax.plot(x, implementation_y, "--", label="Production transfer_curve()", linewidth=1.8)
-                    ax.set_title("Equation vs production implementation")
-                    ax.set_xlabel("Normalized depth x")
-                    ax.set_ylabel("Relative parallax between eyes (pixels)")
+                source_kind = getattr(fig, "_sd", {}).get("kind", "unknown")
+                source_msg = {
+                    "analytical": "Analytical curve: evaluated from the current mathematical configuration; not a real-image quality result.",
+                    "frame": "Measured from the selected frame's actual pipeline StageResult.",
+                    "video": "Measured from consecutive frames of the selected video.",
+                    "synthetic": "Synthetic demonstration only; do not report as real video evidence.",
+                }.get(source_kind, f"Data source: {source_kind}")
+                eq_detail = eq
+                eq_x, eq_y, code_y, err = [], [], [], []
+                verification_data = {
+                    "graph": name, "source": source_kind, "configuration_fingerprint": cfg.fingerprint(),
+                    "independent_equation_check": "not implemented for this graph",
+                }
+                difference_fig = None
+                if gid == "depth_disparity":
+                    eq_x, ey, cy, er = _verify_disparity(cfg, width)
+                    eq_y, code_y, err = ey.tolist(), cy.tolist(), er.tolist()
+                    eq_x = eq_x.tolist()
+                    error_abs = np.abs(er)
+                    verification_data.update({
+                        "independent_equation_check": "completed",
+                        "max_absolute_error_px": float(error_abs.max()),
+                        "mean_absolute_error_px": float(error_abs.mean()),
+                        "rmse_px": float(np.sqrt(np.mean(er ** 2))),
+                        "tolerance_px": 1e-5,
+                        "matches_within_tolerance": bool(error_abs.max() <= 1e-5),
+                        "domain": "normalized depth [0,1], 501 points",
+                    })
+                    import matplotlib.pyplot as plt
+                    difference_fig, ax = plt.subplots(figsize=(7, 3.3))
+                    ax.plot(eq_x, err, color="#b91c1c", label="Equation - production implementation")
+                    ax.set_title("Disparity equation / implementation error")
+                    ax.set_xlabel("Normalized depth")
+                    ax.set_ylabel("Error (pixels)")
                     ax.grid(True, alpha=0.25)
                     ax.legend()
-                    verification = {
-                        "graph": name,
-                        "status": "compared",
-                        "comparison": "Independent scalar equation vs production transfer_curve(); both expressed as relative parallax",
-                        "max_absolute_error_px": float(np.max(np.abs(error))),
-                        "mean_absolute_error_px": float(np.mean(np.abs(error))),
-                        "rmse_px": float(np.sqrt(np.mean(error ** 2))),
-                        "domain": "x in [0, 1], 501 samples",
-                        "effective_max_disparity_px": float(d_eff),
-                        "configuration_fingerprint": cfg.fingerprint(),
-                        "tolerance_px": 1e-5,
-                        "matches_within_tolerance": bool(np.max(np.abs(error)) <= 1e-5),
-                    }
-                    values = np.column_stack([x, equation_y, implementation_y, np.abs(error)]).tolist()
                 else:
-                    values = table[["X value", "Y value"]].to_numpy(dtype=float).tolist()
-                    verification = {
-                        "graph": name,
-                        "status": "plotted_data_exported",
-                        "note": "X/Y values are the series plotted by the graph. This graph does not yet have an independent equation-to-code parity evaluator.",
-                        "data_source": getattr(figure, "_sd", {}).get("kind", "unknown"),
-                        "configuration_fingerprint": cfg.fingerprint(),
-                    }
+                    verification_data["reason"] = "This algorithm needs a separate independent evaluator or an image/matrix-level comparison; plotted data is not automatically a parity test."
+                rows = []
+                for idx, row in table.iterrows():
+                    x_val, y_val = float(row["X value"]), float(row["Y value"])
+                    rows.append([str(row["Series"]), int(row["Data point"]), x_val, y_val, "", "", ""])
+                if gid == "depth_disparity":
+                    rows = [["production + mathematical", i + 1, x, y, ey, cy, abs(er[i])]
+                            for i, (x, y, ey, cy) in enumerate(zip(eq_x, code_y, eq_y, code_y))]
+                    # graph_dataframe's plotted line is the production transfer; use exact domain from parity check.
+                    import matplotlib.pyplot as plt
+                    plot_fig, ax = plt.subplots(figsize=(7.2, 4.2))
+                    ax.plot(eq_x, eq_y, label="Independent mathematical equation", linewidth=2)
+                    ax.plot(eq_x, code_y, "--", label="Production transfer_curve()", linewidth=1.8)
+                    ax.set_title("Equation versus production implementation")
+                    ax.set_xlabel("Normalized depth")
+                    ax.set_ylabel("Relative parallax (pixels)")
+                    ax.grid(True, alpha=0.25)
+                    ax.legend()
+                    plot_fig.tight_layout()
+                    plt.close(fig)
+                    fig = plot_fig
+                else:
+                    for r_i, row in enumerate(rows):
+                        pass
+                    plt = __import__("matplotlib.pyplot", fromlist=["close"])
+                    difference_fig = None
+                fd, csv_path = tempfile.mkstemp(prefix="smartdepth3d_graph_", suffix=".csv")
+                os.close(fd)
+                with open(csv_path, "w", newline="", encoding="utf-8") as handle:
+                    writer = csv.writer(handle)
+                    writer.writerow(["series", "point", "x", "y", "equation_y", "implementation_y", "absolute_error"])
+                    writer.writerows(rows)
+                fd, png_path = tempfile.mkstemp(prefix="smartdepth3d_graph_", suffix=".png")
+                os.close(fd)
+                fig.savefig(png_path, dpi=200, bbox_inches="tight")
+                fd, meta_path = tempfile.mkstemp(prefix="smartdepth3d_meta_", suffix=".json")
+                os.close(fd)
+                with open(meta_path, "w", encoding="utf-8") as handle:
+                    json.dump({"input": st.media.name if st.media else None,
+                               "frame": int(frame_no or 0), "backend": st.estimator.model_type if st.estimator else None,
+                               "configuration": cfg.to_dict(), "fingerprint": cfg.fingerprint(),
+                               "graph": name, "source": source_kind, "verification": verification_data,
+                               "axis": {"x": "See graph X label", "y": "See graph Y label"}}, handle, indent=2)
+                return (eq_detail, source_msg, fig, verification_data, difference_fig,
+                        rows, csv_path, png_path, meta_path, f"**Configuration:** `{cfg.fingerprint()}`")
 
-                fd_csv, csv_path = tempfile.mkstemp(prefix="smartdepth3d_graph_", suffix=".csv")
-                os.close(fd_csv)
-                with open(csv_path, "w", newline="", encoding="utf-8") as stream:
-                    writer = csv.writer(stream)
-                    writer.writerow(["x", "y", "equation_y", "implementation_y", "absolute_error"])
-                    if graph_id == "depth_disparity":
-                        writer.writerows(
-                            (row[0], row[1], row[1], row[2], row[3])
-                            for row in values
-                        )
-                    else:
-                        writer.writerows((row[0], row[1], "", "", "") for row in values)
-                fd_png, png_path = tempfile.mkstemp(prefix="smartdepth3d_graph_", suffix=".png")
-                os.close(fd_png)
-                figure.savefig(png_path, dpi=200, bbox_inches="tight")
-                plt.close(figure)
-                equation_text = equation_block(graph_id, cfg, context)
-                return equation_text, verification, figure, values, csv_path, png_path
+            graph_outputs = [current_equation, provenance, plot, verification, difference_plot,
+                             xy_data, csv_download, png_download, metadata_download, fingerprint]
+            update_graph.click(analyse_graph, graph_inputs, graph_outputs)
+            graph_choice.change(analyse_graph, graph_inputs, graph_outputs)
+            for control in (frame_choice, max_disp, convergence, exponent, log_weight, log_k, smooth,
+                            gamma, boost, percentile, bilateral_enabled, bilateral_d, sigma_color,
+                            sigma_space, warp_mode, splat_sigma, splat_radius, depth_sharpness,
+                            temporal_enabled, temporal_alpha):
+                control.release(analyse_graph, graph_inputs, graph_outputs)
 
-            graph_inputs = [graph_select, disparity_control, convergence_control, exponent_control,
-                            log_weight_control, log_k_control, smooth_control, bilateral_d_control,
-                            bilateral_color_control, bilateral_space_control]
-            graph_outputs = [equation_view, verification_view, graph_view, xy_table, graph_csv, graph_png]
-            run_graph_btn.click(graph_analysis, graph_inputs, graph_outputs)
-            graph_select.change(graph_analysis, graph_inputs, graph_outputs)
-            for control in (disparity_control, convergence_control, exponent_control, log_weight_control, log_k_control,
-                           smooth_control, bilateral_d_control, bilateral_color_control, bilateral_space_control):
-                control.release(graph_analysis, graph_inputs, graph_outputs)
-
-        # ------------------------------------------------------------ research data export
-        with gr.Tab("Research data export"):
-            gr.Markdown("Export plotted coordinates, graph images, experimental sweeps and report files.")
-            with gr.Row():
-                frame_export = gr.Number(value=0, precision=0, label="Frame to export")
-                export_workbook_btn = gr.Button("Export all graph data (.xlsx)")
-                workbook_file = gr.File(label="Graph data workbook")
-            with gr.Row():
-                export_graphs_btn = gr.Button("Export all graphs (.zip)")
-                graphs_file = gr.File(label="Graph PNG archive")
-                export_pdf_btn = gr.Button("Export paper graph report (.pdf)")
-                pdf_file = gr.File(label="Paper graph report")
-
-            def prepare_export_frame(frame_index):
-                need()
-                result = st.preview(max(0, int(frame_index or 0)), st.cfg)
-                context = GraphContext(result=result, frame_width=result.depth_final.shape[1],
-                                       frame_label=st.media.name)
-                return result, context
-
-            def export_workbook(frame_index):
-                result, context = prepare_export_frame(frame_index)
-                from .graph_data import export_all_graphs
-                return export_all_graphs(st.cfg, result, st.last_seq, context)
-
-            def export_graph_archive(frame_index):
-                result, context = prepare_export_frame(frame_index)
-                from .graph_data import export_all_graphs_png
-                return export_all_graphs_png(st.cfg, result, st.last_seq, context)
-
-            def export_pdf(frame_index):
-                result, context = prepare_export_frame(frame_index)
-                from .paper_export import export_paper_table_pdf
-                return export_paper_table_pdf(st.cfg, result, st.last_seq, context)
-
-            export_workbook_btn.click(export_workbook, [frame_export], [workbook_file])
-            export_graphs_btn.click(export_graph_archive, [frame_export], [graphs_file])
-            export_pdf_btn.click(export_pdf, [frame_export], [pdf_file])
-
-        # ------------------------------------------------------------ experiments
-        with gr.Tab("Experiments & parameter sweeps"):
-            gr.Markdown("Run ablations on the loaded input. Video temporal metrics require consecutive frames; a single image is not presented as temporal evidence.")
-            variant_names = list(ex.VARIANTS)
-            variant_select = gr.CheckboxGroup(
-                choices=variant_names,
-                value=[name for name in ("complete_smartdepth3d", "naive_baseline", "no_depth_refinement",
-                                         "no_temporal_stabilization", "hard_shifting") if name in ex.VARIANTS],
+        with gr.Tab("Experiments & export"):
+            gr.Markdown(
+                "Run controlled ablations and parameter sweeps on the real input. "
+                "The output archive includes per-variant configuration, measurements and images."
+            )
+            variants = gr.CheckboxGroup(
+                choices=list(ex.VARIANTS),
+                value=["complete_smartdepth3d", "naive_baseline", "no_depth_refinement",
+                       "no_temporal_stabilization", "hard_shifting"],
                 label="Ablation variants"
             )
             with gr.Row():
-                start_frame = gr.Number(0, precision=0, label="Start video frame")
-                frame_count = gr.Slider(1, 16, value=6, step=1, label="Consecutive frames")
-                run_experiments_btn = gr.Button("Run ablation experiments", variant="primary")
-            experiment_table = gr.Dataframe(label="Measured experiment results", wrap=True)
-            experiment_grid = gr.Image(label="Output comparison grid", height=380)
-            experiment_archive = gr.File(label="Full experiment archive")
+                start = gr.Number(value=0, precision=0, label="Start frame")
+                count = gr.Slider(1, 16, value=6, step=1, label="Consecutive frames")
+                run_ablation = gr.Button("Run ablation experiments", variant="primary")
+            ablation_results = gr.Dataframe(label="Measured ablation results")
+            ablation_grid = gr.Image(label="Ablation comparison")
+            ablation_zip = gr.File(label="Download complete experiment archive")
 
-            def run_ablation(names, start, count, progress=gr.Progress()):
-                need()
+            def do_ablation(names, start_frame, frame_count, progress=gr.Progress()):
+                if st.media is None:
+                    raise gr.Error("Load media first.")
                 if not names:
-                    raise gr.Error("Select at least one ablation variant.")
-                frames = st.load_clip(int(start), int(count))
+                    raise gr.Error("Select at least one variant.")
+                frames = st.load_clip(int(start_frame), int(frame_count))
                 if not frames:
-                    raise gr.Error("No frames could be read from the selected input.")
+                    raise gr.Error("No frames available at this position.")
                 depths = [st.raw_depth(frame) for frame in frames]
-                backend = st.ensure_estimator().model_type
                 output = ex.run_experiments(
-                    st.cfg, names, frames, depths, st.media.name, "experiments", backend,
+                    st.cfg, names, frames, depths, st.media.name, "experiments",
+                    st.ensure_estimator().model_type,
                     progress=lambda value, message: progress(value, desc=message)
                 )
                 import pandas as pd
                 return pd.DataFrame(output["rows"]), output["grid"], ex.zip_experiment(output["root"])
-            run_experiments_btn.click(run_ablation, [variant_select, start_frame, frame_count],
-                                      [experiment_table, experiment_grid, experiment_archive])
+
+            run_ablation.click(do_ablation, [variants, start, count],
+                               [ablation_results, ablation_grid, ablation_zip])
 
             gr.Markdown("### Parameter sweep")
-            with gr.Row():
-                sweep_parameter = gr.Dropdown(
-                    choices=[path for path in PARAM_SPECS
-                             if path.split(".")[0] in ("disparity", "refine", "stereo")],
-                    value="disparity.max_disparity", label="Parameter"
-                )
-                sweep_values = gr.Textbox("20,30,40,50", label="Values (comma-separated)")
-                run_sweep_btn = gr.Button("Run sweep")
-            sweep_table = gr.Dataframe(label="Measured sweep results")
-            sweep_csv = gr.File(label="Sweep CSV")
-
-            def run_sweep(path, values):
-                need()
-                try:
-                    selected_values = [float(value.strip()) for value in values.split(",") if value.strip()]
-                except ValueError:
-                    raise gr.Error("Enter comma-separated numeric values.")
-                if not selected_values:
-                    raise gr.Error("Enter at least one value.")
-                frame = st.media.frames[0]
-                rows = ex.parameter_sweep(st.cfg, path, selected_values, frame, st.raw_depth(frame))
-                import csv
-                import os
-                import tempfile
-                descriptor, output_path = tempfile.mkstemp(prefix="smartdepth3d_sweep_", suffix=".csv")
-                os.close(descriptor)
-                with open(output_path, "w", newline="", encoding="utf-8") as stream:
-                    writer = csv.DictWriter(stream, fieldnames=list(rows[0]) if rows else ["parameter", "value"])
-                    writer.writeheader()
-                    writer.writerows(rows)
-                import pandas as pd
-                return pd.DataFrame(rows), output_path
-            run_sweep_btn.click(run_sweep, [sweep_parameter, sweep_values], [sweep_table, sweep_csv])
-
-        # ------------------------------------------------------------ configuration
-        with gr.Tab("Configuration"):
-            gr.Markdown("Inspect and save the exact SmartDepth3D configuration used for research runs.")
-            config_json = gr.JSON(value=st.cfg.to_dict(), label="Active configuration")
-            config_override = gr.Textbox(
-                lines=5, label="Parameter overrides",
-                placeholder="disparity.max_disparity=40\nrefine.depth_gamma=1.2"
+            sweep_path = gr.Dropdown(
+                choices=["disparity.max_disparity", "disparity.convergence", "disparity.exponent",
+                         "disparity.log_weight", "disparity.log_k", "refine.depth_gamma",
+                         "refine.foreground_boost", "refine.temporal_alpha",
+                         "stereo.splat_sigma", "stereo.splat_depth_sharpness"],
+                value="disparity.max_disparity", label="Parameter to sweep"
             )
-            apply_config_btn = gr.Button("Apply configuration overrides")
-            config_message = gr.Markdown()
-            save_config_btn = gr.Button("Download configuration JSON")
-            config_file = gr.File(label="Configuration file")
+            sweep_values = gr.Textbox("20,30,40,50", label="Parameter values (comma-separated)")
+            sweep_button = gr.Button("Run parameter sweep")
+            sweep_results = gr.Dataframe(label="Measured sweep results")
+            sweep_download = gr.File(label="Download sweep CSV")
 
-            def apply_config(text):
-                overrides = {}
-                for line_no, line in enumerate((text or "").splitlines(), 1):
-                    line = line.strip()
-                    if not line or line.startswith("#"):
-                        continue
-                    if "=" not in line:
-                        raise gr.Error(f"Line {line_no}: use parameter.path=value.")
-                    key, raw = line.split("=", 1)
-                    key, raw = key.strip(), raw.strip()
-                    if not key or not raw:
-                        raise gr.Error(f"Line {line_no}: parameter and value are required.")
-                    try:
-                        overrides[key] = json.loads(raw)
-                    except json.JSONDecodeError:
-                        overrides[key] = raw
-                if not overrides:
-                    raise gr.Error("Enter at least one parameter override.")
+            def do_sweep(path, raw_values):
+                if st.media is None:
+                    raise gr.Error("Load media first.")
                 try:
-                    st.cfg = st.cfg.with_overrides(overrides)
-                except Exception as exc:
-                    raise gr.Error(f"Invalid configuration override: {exc}")
-                return st.cfg.to_dict(), f"Applied {len(overrides)} override(s). Fingerprint: `{st.cfg.fingerprint()}`"
+                    values = [float(v.strip()) for v in raw_values.split(",") if v.strip()]
+                except ValueError:
+                    raise gr.Error("Enter numeric values separated by commas.")
+                if not values:
+                    raise gr.Error("Enter one or more values.")
+                frame = st.media.frames[0]
+                rows = ex.parameter_sweep(st.cfg, path, values, frame, st.raw_depth(frame))
+                output_rows = [[json.dumps(row, sort_keys=True)] for row in rows]
+                keys = list(rows[0]) if rows else ["parameter", "value"]
+                csv_rows = [[row.get(k, "") for k in keys] for row in rows]
+                path_out = _write_csv(".csv", csv_rows, keys)
+                import pandas as pd
+                return pd.DataFrame(rows), path_out
 
-            def save_config():
-                import tempfile
-                handle = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".json",
-                                                     prefix="smartdepth3d_config_", delete=False)
-                with handle:
-                    json.dump({"config": st.cfg.to_dict(), "fingerprint": st.cfg.fingerprint()}, handle, indent=2)
-                return handle.name
+            sweep_button.click(do_sweep, [sweep_path, sweep_values], [sweep_results, sweep_download])
 
-            apply_config_btn.click(apply_config, [config_override], [config_json, config_message])
-            save_config_btn.click(save_config, None, [config_file])
+            gr.Markdown("### Export all graph data")
+            with gr.Row():
+                export_frame = gr.Number(value=0, precision=0, label="Frame index")
+                export_xlsx = gr.Button("Download graph workbook (.xlsx)")
+                export_zip = gr.Button("Download all graph PNGs (.zip)")
+                export_pdf = gr.Button("Download paper graph report (.pdf)")
+            workbook_file = gr.File(label="Graph data workbook")
+            graph_archive = gr.File(label="Graph PNG archive")
+            paper_pdf = gr.File(label="Paper graph report")
+
+            def export_frame_ctx(frame_no):
+                if st.media is None:
+                    raise gr.Error("Load media first.")
+                result = st.preview(max(0, int(frame_no or 0)), st.cfg)
+                context = GraphContext(result=result, frame_width=result.depth_final.shape[1],
+                                       frame_label=st.media.name)
+                return result, context
+
+            def export_all(frame_no, kind):
+                result, ctx = export_frame_ctx(frame_no)
+                if kind == "xlsx":
+                    from .graph_data import export_all_graphs
+                    return export_all_graphs(st.cfg, result, st.last_seq, ctx)
+                if kind == "png":
+                    from .graph_data import export_all_graphs_png
+                    return export_all_graphs_png(st.cfg, result, st.last_seq, ctx)
+                from .paper_export import export_paper_table_pdf
+                return export_paper_table_pdf(st.cfg, result, st.last_seq, ctx)
+
+            export_xlsx.click(lambda f: export_all(f, "xlsx"), [export_frame], [workbook_file])
+            export_zip.click(lambda f: export_all(f, "png"), [export_frame], [graph_archive])
+            export_pdf.click(lambda f: export_all(f, "pdf"), [export_frame], [paper_pdf])
+
+    return st
