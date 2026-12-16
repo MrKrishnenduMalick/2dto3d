@@ -11,9 +11,9 @@ import tempfile
 
 import gradio as gr
 import numpy as np
+import matplotlib.pyplot as plt
 
 from ..app_state import AppState
-from ..config import SmartDepthConfig
 from ..core.disparity import transfer_curve
 from ..dashboard.equations import equation_block
 from ..viz import stage_images, side_by_side
