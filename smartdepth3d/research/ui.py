@@ -265,8 +265,8 @@ def build_research(st: AppState):
                 else:
                     verification_data["reason"] = "This algorithm needs a separate independent evaluator or an image/matrix-level comparison; plotted data is not automatically a parity test."
                 if gid == "depth_disparity":
-                    rows = [["equation + implementation", i + 1, x, cy, ey, cy, abs(err[i])]
-                            for i, (x, ey, cy) in enumerate(zip(eq_x, eq_y, code_y))]
+                    rows = [["equation + implementation", i + 1, x, cy, ey, cy, abs(err_i)]
+                            for i, (x, ey, cy, err_i) in enumerate(zip(eq_x, eq_y, code_y, err))]
                     plot_fig, ax = plt.subplots(figsize=(7.2, 4.2))
                     ax.plot(eq_x, eq_y, label="Independent mathematical equation", linewidth=2)
                     ax.plot(eq_x, code_y, "--", label="Production transfer_curve()", linewidth=1.8)
