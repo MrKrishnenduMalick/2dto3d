@@ -281,9 +281,8 @@ def build_research(st: AppState):
                     x_val, y_val = float(row["X value"]), float(row["Y value"])
                     rows.append([str(row["Series"]), int(row["Data point"]), x_val, y_val, "", "", ""])
                 if gid == "depth_disparity":
-                    rows = [["production + mathematical", i + 1, x, y, ey, cy, abs(er[i])]
-                            for i, (x, y, ey, cy) in enumerate(zip(eq_x, code_y, eq_y, code_y))]
-                    # graph_dataframe's plotted line is the production transfer; use exact domain from parity check.
+                    rows = [["equation + implementation", i + 1, x, cy, ey, cy, abs(er[i])]
+                            for i, (x, ey, cy) in enumerate(zip(eq_x, eq_y, code_y))]
                     import matplotlib.pyplot as plt
                     plot_fig, ax = plt.subplots(figsize=(7.2, 4.2))
                     ax.plot(eq_x, eq_y, label="Independent mathematical equation", linewidth=2)
@@ -297,9 +296,11 @@ def build_research(st: AppState):
                     plt.close(fig)
                     fig = plot_fig
                 else:
-                    for r_i, row in enumerate(rows):
-                        pass
-                    plt = __import__("matplotlib.pyplot", fromlist=["close"])
+                    rows = [[str(row["Series"]), int(row["Data point"]),
+                             float(row["X value"]), float(row["Y value"]), "", "", ""]
+                            for _, row in table.iterrows()]
+                    # These plotted coordinates are exported as measured/theoretical series;
+                    # they are not described as an equation/code parity test.
                     difference_fig = None
                 fd, csv_path = tempfile.mkstemp(prefix="smartdepth3d_graph_", suffix=".csv")
                 os.close(fd)
