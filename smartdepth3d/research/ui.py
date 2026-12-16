@@ -96,7 +96,7 @@ def build_research(st: AppState, studio_bindings=None):
                 "implementation curve are sampled on the same X values, then compared numerically."
             )
             with gr.Row():
-                graph_select = gr.Dropdown(list(graphs.GRAPHS), value=list(graphs.GRAPHS)[0], label="Research equation / algorithm")
+                graph_select = gr.Dropdown(choices=list(graphs.GRAPHS), value=list(graphs.GRAPHS)[0], label="Research equation / algorithm")
                 disparity_control = gr.Slider(1, 100, value=st.cfg.disparity.max_disparity, step=1, label="Maximum disparity")
                 convergence_control = gr.Slider(0, 1, value=st.cfg.disparity.convergence, step=0.01, label="Convergence")
                 exponent_control = gr.Slider(0.2, 2, value=st.cfg.disparity.exponent, step=0.05, label="Exponent")
@@ -159,7 +159,7 @@ def build_research(st: AppState, studio_bindings=None):
                 )
                 figure = graphs.make_graph(name, cfg, result, st.last_seq, context)
                 # For disparity graphs, overlay the independent equation and exact production implementation.
-                if name in ("Depth to disparity", "Depth → disparity", "depth_disparity"):
+                if graphs.NAME_TO_ID.get(name) == "depth_disparity":
                     ax = figure.axes[0]
                     ax.clear()
                     ax.plot(x, equation_y, label="Mathematical equation", linewidth=2)
