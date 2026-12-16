@@ -180,15 +180,15 @@ def build_research(st: AppState, studio_bindings=None):
                 if graph_id == 'depth_disparity':
                     ax = figure.axes[0]
                     ax.clear()
-                    ax.plot(x, equation_y, label="Mathematical equation", linewidth=2)
-                    ax.plot(x, implementation, "--", label="Production disparity mapping (2 × transfer_curve())", linewidth=1.8)
+                    ax.plot(x, 2.0 * equation_y, label="Mathematical equation (relative parallax)", linewidth=2)
+                    ax.plot(x, 2.0 * implementation, "--", label="Production disparity mapping (2 × transfer_curve())", linewidth=1.8)
                     ax.set_title("Equation vs production implementation")
                     ax.set_xlabel("Normalized depth x")
-                    ax.set_ylabel("Disparity shift (pixels)")
+                    ax.set_ylabel("Relative parallax between eyes (pixels)")
                     ax.grid(True, alpha=0.25)
                     ax.legend()
-                # The disparity graph's plotted ordinate is inter-eye relative parallax (2*s),
-                # while transfer_curve returns the per-eye shift s. Compare like-for-like quantities.
+                # The disparity graph uses relative inter-eye parallax (2*s); the production API
+                # returns per-eye shift s. Convert both sampled series to the graph's units.
                 equation_y = equation_y * 2.0
                 implementation = implementation * 2.0
                 error = equation_y - implementation
