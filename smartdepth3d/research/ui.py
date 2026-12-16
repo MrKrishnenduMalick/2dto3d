@@ -55,6 +55,7 @@ def build_research(st: AppState, studio_bindings=None):
         if st.media is None:
             raise gr.Error("Load an image or video in Research Studio first.")
 
+    with gr.Tabs():
         # ------------------------------------------------------------ stages
         with gr.Tab("Pipeline results"):
             with gr.Row():
