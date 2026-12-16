@@ -203,33 +203,45 @@ def build_research(st: AppState, studio_bindings=None):
             for control in (disparity_control, convergence_control, exponent_control, log_weight_control, log_k_control):
                 control.release(graph_analysis, graph_inputs, graph_outputs)
 
-        # ------------------------------------------------------------ 3D
-        with gr.Tab("3D depth surface"):
+        # ------------------------------------------------------------ research data export
+        with gr.Tab("Research data export"):
+            gr.Markdown("Export exact plotted X/Y coordinates, graph images, experiment archives, and the paper-oriented graph report.")
             with gr.Row():
-                s_stage = gr.CheckboxGroup(["raw", "refined", "normalized", "foreground", "final"], value=["raw", "final"],
-                                           label="Depth maps to show (compare side by side)")
-                s_tex = gr.Checkbox(True, label="Texture with original image")
+                export_workbook_btn = gr.Button("Export all graph data (.xlsx)")
+                workbook_file = gr.File(label="Graph data workbook")
+                export_graphs_btn = gr.Button("Export all graphs (.zip)")
+                graphs_file = gr.File(label="Graph PNG archive")
             with gr.Row():
-                s_res = gr.Slider(32, 224, value=96, step=8, label="Surface resolution (grid width)")
-                s_z = gr.Slider(0.05, 1.0, value=0.35, step=0.05, label="Depth exaggeration")
-                s_el = gr.Slider(0, 85, value=35, step=1, label="Elevation")
-                s_az = gr.Slider(-180, 180, value=-60, step=1, label="Azimuth")
-            s_btn = gr.Button("Build surface from current frame", variant="primary")
-            with gr.Row():
-                s_img = gr.Image(label="Original", height=300, scale=1)
-                s_plot = gr.Plot(label="Interactive (drag = rotate, wheel = zoom)", scale=3)
+                export_pdf_btn = gr.Button("Export paper graph report (.pdf)")
+                pdf_file = gr.File(label="Paper graph report")
 
-            def surf(stages_, tex, res, z, el, az):
+            def export_workbook():
                 need()
-                r = st.last_result or st.preview(0, st.cfg)
-                m = {"raw": r.depth_raw, "refined": r.depth_refined, "normalized": r.depth_normalized,
-                     "foreground": r.depth_foreground, "final": r.depth_final}
-                if not stages_:
-                    raise gr.Error("select at least one depth map")
-                fig = surface.depth_surface([(k, m[k]) for k in stages_], r.original, res, z, tex, el, az)
-                import cv2
-                return cv2.cvtColor(r.original, cv2.COLOR_BGR2RGB), fig
-            s_btn.click(surf, [s_stage, s_tex, s_res, s_z, s_el, s_az], [s_img, s_plot])
+                result = st.last_result or st.preview(0, st.cfg)
+                context = GraphContext(result=result, frame_width=result.depth_final.shape[1],
+                                       frame_label=st.media.name)
+                from .graph_data import export_all_graphs
+                return export_all_graphs(st.cfg, result, st.last_seq, context)
+
+            def export_graph_archive():
+                need()
+                result = st.last_result or st.preview(0, st.cfg)
+                context = GraphContext(result=result, frame_width=result.depth_final.shape[1],
+                                       frame_label=st.media.name)
+                from .graph_data import export_all_graphs_png
+                return export_all_graphs_png(st.cfg, result, st.last_seq, context)
+
+            def export_pdf():
+                need()
+                result = st.last_result or st.preview(0, st.cfg)
+                context = GraphContext(result=result, frame_width=result.depth_final.shape[1],
+                                       frame_label=st.media.name)
+                from .paper_export import export_paper_table_pdf
+                return export_paper_table_pdf(st.cfg, result, st.last_seq, context)
+
+            export_workbook_btn.click(export_workbook, None, [workbook_file])
+            export_graphs_btn.click(export_graph_archive, None, [graphs_file])
+            export_pdf_btn.click(export_pdf, None, [pdf_file])
 
         # ------------------------------------------------------------ experiments
         with gr.Tab("Experiments & ablations"):
