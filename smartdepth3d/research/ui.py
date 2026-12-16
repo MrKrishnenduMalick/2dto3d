@@ -217,7 +217,8 @@ def build_research(st: AppState, studio_bindings=None):
                             bilateral_color_control, bilateral_space_control]
             graph_outputs = [equation_view, verification_view, graph_view, xy_table, graph_csv, graph_png]
             run_graph_btn.click(graph_analysis, graph_inputs, graph_outputs)
-            for control in (disparity_control, convergence_control, exponent_control, log_weight_control, log_k_control):
+            for control in (disparity_control, convergence_control, exponent_control, log_weight_control, log_k_control,
+                           smooth_control, bilateral_d_control, bilateral_color_control, bilateral_space_control):
                 control.release(graph_analysis, graph_inputs, graph_outputs)
 
         # ------------------------------------------------------------ research data export
