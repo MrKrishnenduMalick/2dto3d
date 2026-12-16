@@ -90,149 +90,116 @@ def build_research(st: AppState, studio_bindings=None):
             sb.change(compare, [sa, sb, state_stages], [cmp_img])
 
         # ------------------------------------------------------------ graphs
-        with gr.Tab("Mathematical graphs"):
-            g_dd = gr.Dropdown(list(graphs.GRAPHS), value=list(graphs.GRAPHS)[0], label="Graph")
-            g_btn = gr.Button("Draw from current parameters", variant="primary")
-            g_plot = gr.Plot(label="Graph")
-            eq = gr.Markdown("Pick a graph. For the live 3x3 dashboard with equations, use Studio > Math dashboard.",
-                             latex_delimiters=[{"left": "$$", "right": "$$", "display": True}, {"left": "$", "right": "$", "display": False}])
-
-            def draw(name):
-                from ..dashboard.equations import equation_block
-                r = st.last_result
-                ctx = graphs.GraphContext(result=r, frame_width=r.depth_final.shape[1] if r is not None else None,
-                                          frame_label=st.media.name if st.media else "")
-                try:
-                    fig = graphs.make_graph(name, st.cfg, r, st.last_seq, ctx)
-                except ValueError as e:
-                    raise gr.Error(str(e))
-                return fig, equation_block(graphs.NAME_TO_ID[name], st.cfg, ctx)
-            g_btn.click(draw, [g_dd], [g_plot, eq])
-
-            gr.Markdown("### All nine research graphs — synchronized to the selected frame")
-            gr.Markdown("This refresh runs the selected frame through the real pipeline, then updates each graph and its equation from the same active configuration and StageResult.")
-            all_graphs_btn = gr.Button("Update all 9 graphs and equations", variant="primary")
-            all_graph_plots, all_graph_eqs = [], []
-            graph_names = list(graphs.GRAPHS)
-            for row in range(3):
-                with gr.Row():
-                    for col in range(3):
-                        graph_name = graph_names[row * 3 + col]
-                        with gr.Column(min_width=300):
-                            all_graph_plots.append(gr.Plot(label=graph_name))
-                            all_graph_eqs.append(gr.Markdown(latex_delimiters=[{"left": "$$", "right": "$$", "display": True}, {"left": "$", "right": "$", "display": False}]))
-
-            def draw_all_for_frame(idx):
-                need()
-                frame_index = max(0, int(idx or 0))
-                result = st.preview(frame_index, st.cfg)
-                ctx = GraphContext(result=result, frame_width=result.depth_final.shape[1],
-                                   frame_label=f"Frame {frame_index}")
-                plots, equations_out = [], []
-                from ..dashboard.equations import equation_block
-                for name in graph_names:
-                    gid = graphs.NAME_TO_ID[name]
-                    plots.append(graphs.make_graph(name, st.cfg, result, st.last_seq, ctx))
-                    equations_out.append(equation_block(gid, st.cfg, ctx))
-                return plots + equations_out
-
-            all_graphs_btn.click(draw_all_for_frame, [r_idx], all_graph_plots + all_graph_eqs)
-
-            gr.Markdown("### Live research parameter controls")
-            gr.Markdown("Release a slider to update the shared configuration, process the selected frame, and refresh the processed image, all nine graphs, and all nine equations from the same run.")
+        with gr.Tab("Equations, graphs & verification"):
+            gr.Markdown(
+                "Change the equation parameters below. The theoretical curve and the production "
+                "implementation curve are sampled on the same X values, then compared numerically."
+            )
             with gr.Row():
-                live_disparity = gr.Slider(1, 100, value=st.cfg.disparity.max_disparity, step=1, label="Maximum disparity")
-                live_convergence = gr.Slider(0, 1, value=st.cfg.disparity.convergence, step=0.01, label="Convergence")
-                live_gamma = gr.Slider(0.2, 3, value=st.cfg.refine.depth_gamma, step=0.05, label="Depth gamma")
-            live_image = gr.Image(label="Processed frame — current research parameters", height=320)
-            live_status = gr.Markdown("Move a control and release to run the real pipeline.")
+                graph_select = gr.Dropdown(list(graphs.GRAPHS), value=list(graphs.GRAPHS)[0], label="Research equation / algorithm")
+                disparity_control = gr.Slider(1, 100, value=st.cfg.disparity.max_disparity, step=1, label="Maximum disparity")
+                convergence_control = gr.Slider(0, 1, value=st.cfg.disparity.convergence, step=0.01, label="Convergence")
+                exponent_control = gr.Slider(0.2, 2, value=st.cfg.disparity.exponent, step=0.05, label="Exponent")
+            with gr.Row():
+                log_weight_control = gr.Slider(0, 1, value=st.cfg.disparity.log_weight, step=0.05, label="Log / power blend")
+                log_k_control = gr.Slider(0.1, 10, value=st.cfg.disparity.log_k, step=0.1, label="Log strength")
+                run_graph_btn = gr.Button("Update equation and algorithm graphs", variant="primary")
+            equation_view = gr.Markdown()
+            verification_view = gr.JSON(label="Equation / implementation comparison")
+            graph_view = gr.Plot(label="Theoretical and implementation curves")
+            xy_table = gr.Dataframe(
+                headers=["X", "Equation Y", "Implementation Y", "Absolute error"],
+                datatype=["number", "number", "number", "number"],
+                interactive=False, label="Numerical X/Y values"
+            )
+            graph_csv = gr.File(label="Download graph data (CSV)")
+            graph_png = gr.File(label="Download graph (PNG)")
 
-            def live_update(idx, max_disp, convergence, gamma):
-                need()
+            def graph_analysis(name, max_disp, convergence, exponent, log_weight, log_k):
+                import csv
+                import os
+                import tempfile
+                from ..core.disparity import transfer_curve, effective_D
+                from ..dashboard.equations import equation_block
+                from .graph_data import graph_dataframe
                 st.cfg = st.cfg.with_overrides({
                     "disparity.max_disparity": int(max_disp),
                     "disparity.convergence": float(convergence),
-                    "refine.depth_gamma": float(gamma),
+                    "disparity.exponent": float(exponent),
+                    "disparity.log_weight": float(log_weight),
+                    "disparity.log_k": float(log_k),
                 })
-                frame_index = max(0, int(idx or 0))
-                result = st.preview(frame_index, st.cfg)
-                ctx = GraphContext(result=result, frame_width=result.depth_final.shape[1],
-                                   frame_label=f"Frame {frame_index}")
-                from ..dashboard.equations import equation_block
-                plots, equations_out = [], []
-                for name in graph_names:
-                    gid = graphs.NAME_TO_ID[name]
-                    plots.append(graphs.make_graph(name, st.cfg, result, st.last_seq, ctx))
-                    equations_out.append(equation_block(gid, st.cfg, ctx))
-                from ..viz import bgr2rgb
-                preview = bgr2rgb(result.anaglyph)
-                message = (f"Updated frame {frame_index}. Config fingerprint: `{st.cfg.fingerprint()}`. "
-                           "Image, graphs and equations use the same processed result and active configuration.")
-                result_values = [preview, message, f"config fingerprint `{st.cfg.fingerprint()}`"] + plots + equations_out
-                if studio_bindings is not None:
-                    result_values += studio_bindings["sync_values"](st.cfg)
-                return result_values
+                cfg = st.cfg
+                # Mathematical and implementation outputs share the exact implementation domain.
+                x = np.linspace(0.0, 1.0, 501, dtype=np.float32)
+                d_eff = effective_D(cfg.disparity, st.media.frames[0].shape[1] if st.media else cfg.disparity.reference_width)
+                implementation = np.asarray(transfer_curve(x, cfg.disparity, d_eff), dtype=np.float64)
+                # Independent scalar equation evaluation, mirroring the documented mathematical definition.
+                c0 = float(cfg.disparity.convergence)
+                g0 = float(cfg.disparity.exponent)
+                a0 = float(cfg.disparity.log_weight)
+                k0 = float(cfg.disparity.log_k)
+                m0 = max(c0, 1.0 - c0)
+                def f_value(value):
+                    value = np.maximum(np.asarray(value, dtype=np.float64), 0.0)
+                    log_part = np.log1p(k0 * value) / np.log1p(k0)
+                    return a0 * log_part + (1.0 - a0) * np.power(value, g0)
+                numerator = np.sign(x.astype(np.float64) - c0) * (d_eff / 2.0) * f_value(np.abs(x - c0))
+                equation_y = numerator / (f_value(m0) + 1e-8)
+                # Use the pipeline's result only for graphs that are based on processed media.
+                result = None
+                if st.media is not None:
+                    frame_index = 0
+                    result = st.preview(frame_index, cfg)
+                context = GraphContext(
+                    result=result,
+                    frame_width=result.depth_final.shape[1] if result is not None else
+                                (st.media.frames[0].shape[1] if st.media else None),
+                    frame_label=st.media.name if st.media else "Analytical domain"
+                )
+                figure = graphs.make_graph(name, cfg, result, st.last_seq, context)
+                # For disparity graphs, overlay the independent equation and exact production implementation.
+                if name in ("Depth to disparity", "Depth → disparity", "depth_disparity"):
+                    ax = figure.axes[0]
+                    ax.clear()
+                    ax.plot(x, equation_y, label="Mathematical equation", linewidth=2)
+                    ax.plot(x, implementation, "--", label="Production transfer_curve()", linewidth=1.8)
+                    ax.set_title("Equation vs production implementation")
+                    ax.set_xlabel("Normalized depth x")
+                    ax.set_ylabel("Disparity shift (pixels)")
+                    ax.grid(True, alpha=0.25)
+                    ax.legend()
+                error = equation_y - implementation
+                import matplotlib.pyplot as plt
+                fd_csv, csv_path = tempfile.mkstemp(prefix="smartdepth3d_graph_", suffix=".csv")
+                os.close(fd_csv)
+                with open(csv_path, "w", newline="", encoding="utf-8") as stream:
+                    writer = csv.writer(stream)
+                    writer.writerow(["x", "equation_y", "implementation_y", "absolute_error"])
+                    writer.writerows(zip(x.tolist(), equation_y.tolist(), implementation.tolist(), np.abs(error).tolist()))
+                fd_png, png_path = tempfile.mkstemp(prefix="smartdepth3d_graph_", suffix=".png")
+                os.close(fd_png)
+                figure.savefig(png_path, dpi=200, bbox_inches="tight")
+                plt.close(figure)
+                equation_text = equation_block("depth_disparity", cfg, context)
+                verification = {
+                    "comparison": "Independent scalar equation vs production transfer_curve",
+                    "max_absolute_error_px": float(np.max(np.abs(error))),
+                    "mean_absolute_error_px": float(np.mean(np.abs(error))),
+                    "rmse_px": float(np.sqrt(np.mean(error ** 2))),
+                    "domain": "x in [0, 1], 501 samples",
+                    "effective_max_disparity_px": float(d_eff),
+                    "configuration_fingerprint": cfg.fingerprint(),
+                }
+                values = np.column_stack([x, equation_y, implementation, np.abs(error)]).tolist()
+                return equation_text, verification, figure, values, csv_path, png_path
 
-            live_inputs = [r_idx, live_disparity, live_convergence, live_gamma]
-            live_outputs = [live_image, live_status, fp] + all_graph_plots + all_graph_eqs
-            if studio_bindings is not None:
-                live_outputs += studio_bindings["all_in"]
-            live_disparity.release(live_update, live_inputs, live_outputs)
-            live_convergence.release(live_update, live_inputs, live_outputs)
-            live_gamma.release(live_update, live_inputs, live_outputs)
-
-            gr.Markdown("### Research configuration presets")
-            gr.Markdown("Save or reload the exact parameter configuration as JSON. Loading a preset refreshes the selected-frame preview, all nine graphs/equations, and the linked 3D Processing controls.")
-            with gr.Row():
-                save_preset_btn = gr.Button("Save current research preset")
-                preset_download = gr.File(label="Saved configuration JSON")
-                preset_upload = gr.File(label="Load configuration JSON", file_types=[".json"])
-                load_preset_btn = gr.Button("Load preset")
-
-            def save_research_preset():
-                import tempfile
-                handle = tempfile.NamedTemporaryFile(prefix="smartdepth3d_research_", suffix=".json", delete=False)
-                with handle:
-                    json.dump(st.cfg.to_dict(), handle, indent=2)
-                return handle.name
-
-            save_preset_btn.click(save_research_preset, None, [preset_download])
-
-            def load_research_preset(file_obj, idx):
-                need()
-                if not file_obj:
-                    raise gr.Error("Choose a research configuration JSON file first.")
-                path = file_obj if isinstance(file_obj, str) else getattr(file_obj, "name", None)
-                if not path:
-                    raise gr.Error("Could not access the selected JSON file.")
-                try:
-                    with open(path, "r", encoding="utf-8") as stream:
-                        candidate = SmartDepthConfig.from_dict(json.load(stream))
-                except Exception as exc:
-                    raise gr.Error(f"Invalid SmartDepth3D configuration: {exc}")
-                st.cfg = candidate
-                frame_index = max(0, int(idx or 0))
-                result = st.preview(frame_index, st.cfg)
-                ctx = GraphContext(result=result, frame_width=result.depth_final.shape[1],
-                                   frame_label=f"Frame {frame_index}")
-                from ..dashboard.equations import equation_block
-                plots, equations_out = [], []
-                for name in graph_names:
-                    gid = graphs.NAME_TO_ID[name]
-                    plots.append(graphs.make_graph(name, st.cfg, result, st.last_seq, ctx))
-                    equations_out.append(equation_block(gid, st.cfg, ctx))
-                from ..viz import bgr2rgb
-                values = [bgr2rgb(result.anaglyph), f"Loaded preset on frame {frame_index}. Config fingerprint: `{st.cfg.fingerprint()}`.",
-                          f"config fingerprint `{st.cfg.fingerprint()}`"] + plots + equations_out
-                values += [st.cfg.disparity.max_disparity, st.cfg.disparity.convergence, st.cfg.refine.depth_gamma]
-                if studio_bindings is not None:
-                    values += studio_bindings["sync_values"](st.cfg)
-                return values
-
-            preset_outputs = [live_image, live_status, fp] + all_graph_plots + all_graph_eqs + [live_disparity, live_convergence, live_gamma]
-            if studio_bindings is not None:
-                preset_outputs += studio_bindings["all_in"]
-            load_preset_btn.click(load_research_preset, [preset_upload, r_idx], preset_outputs)
+            graph_inputs = [graph_select, disparity_control, convergence_control, exponent_control,
+                            log_weight_control, log_k_control]
+            graph_outputs = [equation_view, verification_view, graph_view, xy_table, graph_csv, graph_png]
+            run_graph_btn.click(graph_analysis, graph_inputs, graph_outputs)
+            for control in (disparity_control, convergence_control, exponent_control, log_weight_control, log_k_control):
+                control.release(graph_analysis, graph_inputs, graph_outputs)
 
         # ------------------------------------------------------------ 3D
         with gr.Tab("3D depth surface"):
