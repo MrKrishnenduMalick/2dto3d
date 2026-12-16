@@ -159,6 +159,7 @@ def build_research(st: AppState, studio_bindings=None):
                     return a0 * log_part + (1.0 - a0) * np.power(value, g0)
                 numerator = np.sign(x.astype(np.float64) - c0) * (d_eff / 2.0) * f_value(np.abs(x - c0))
                 equation_y = numerator / (f_value(m0) + 1e-8)
+                equation_per_eye = equation_y.copy()
                 # The equation check is analytical and can run without an image.
                 # Image-derived graphs require an actual pipeline run.
                 graph_id = graphs.NAME_TO_ID[name]
@@ -180,7 +181,7 @@ def build_research(st: AppState, studio_bindings=None):
                 if graph_id == 'depth_disparity':
                     ax = figure.axes[0]
                     ax.clear()
-                    ax.plot(x, 2.0 * equation_y, label="Mathematical equation (relative parallax)", linewidth=2)
+                    ax.plot(x, 2.0 * equation_per_eye, label="Mathematical equation (relative parallax)", linewidth=2)
                     ax.plot(x, 2.0 * implementation, "--", label="Production disparity mapping (2 × transfer_curve())", linewidth=1.8)
                     ax.set_title("Equation vs production implementation")
                     ax.set_xlabel("Normalized depth x")
@@ -190,7 +191,7 @@ def build_research(st: AppState, studio_bindings=None):
                 if graph_id == "depth_disparity":
                     # Production transfer_curve returns per-eye shift; the plot reports the
                     # relative disparity between eyes, therefore both arrays are multiplied by 2.
-                    equation_y = equation_y * 2.0
+                    equation_y = equation_per_eye * 2.0
                     implementation = implementation * 2.0
                     error = equation_y - implementation
                     verification = {
