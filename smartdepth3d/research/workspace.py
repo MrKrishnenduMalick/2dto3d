@@ -12,7 +12,11 @@ from .paper_export import export_paper_table_pdf
 
 
 def build_research_workspace(state):
-    """Parameters, images, equations, plots and numerical values share one config/result."""
+    """Legacy synchronized workspace retained for import compatibility."""
+    raise RuntimeError(
+        "The legacy four-column workspace is not part of the simplified Research Studio. "
+        "Use build_research() from smartdepth3d.research.ui."
+    )
     gr.Markdown(
         "### Synchronized research workspace\n"
         "Load media in **Research Studio** first. The research application owns its input and preview workflow. "
