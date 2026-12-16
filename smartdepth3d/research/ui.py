@@ -162,10 +162,9 @@ def build_research(st: AppState, studio_bindings=None):
                 # The equation check is analytical and can run without an image.
                 # Image-derived graphs require an actual pipeline run.
                 graph_id = graphs.NAME_TO_ID[name]
-                needs_frame = graph_id in ('depth_hist', 'disp_hist', 'foreground')
                 result = None
-                if needs_frame:
-                    need()
+                if st.media is not None:
+                    # Keep processed images and metrics current when a source has been loaded.
                     result = st.preview(0, cfg)
                 context = GraphContext(
                     result=result,
