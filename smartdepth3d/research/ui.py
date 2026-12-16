@@ -4,9 +4,7 @@ The UI is intentionally small: run the pipeline, explore one research graph,
 compare the plotted series with an independently evaluated implementation
 where supported, then export the exact plotted X/Y data and run metadata.
 """
-import csv
 import json
-import os
 import tempfile
 
 import gradio as gr
@@ -255,7 +253,6 @@ def build_research(st: AppState):
                         "matches_within_tolerance": bool(error_abs.max() <= 1e-5),
                         "domain": "normalized depth [0,1], 501 points",
                     })
-                    import matplotlib.pyplot as plt
                     difference_fig, ax = plt.subplots(figsize=(7, 3.3))
                     ax.plot(eq_x, err, color="#b91c1c", label="Equation - production implementation")
                     ax.set_title("Disparity equation / implementation error")
@@ -268,7 +265,6 @@ def build_research(st: AppState):
                 if gid == "depth_disparity":
                     rows = [["equation + implementation", i + 1, x, cy, ey, cy, abs(err[i])]
                             for i, (x, ey, cy) in enumerate(zip(eq_x, eq_y, code_y))]
-                    import matplotlib.pyplot as plt
                     plot_fig, ax = plt.subplots(figsize=(7.2, 4.2))
                     ax.plot(eq_x, eq_y, label="Independent mathematical equation", linewidth=2)
                     ax.plot(eq_x, code_y, "--", label="Production transfer_curve()", linewidth=1.8)
