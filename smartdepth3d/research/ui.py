@@ -314,26 +314,43 @@ def build_research(st: AppState, studio_bindings=None):
                 return pd.DataFrame(rows), output_path
             run_sweep_btn.click(run_sweep, [sweep_parameter, sweep_values], [sweep_table, sweep_csv])
 
-        # ------------------------------------------------------------ parameters
-        with gr.Tab("Parameters"):
-            gr.Markdown("Edit with `path=value` lines (same config object Studio uses), e.g. `disparity.max_disparity=40`.")
-            p_txt = gr.Textbox(lines=4, label="Overrides")
-            p_btn = gr.Button("Apply")
-            p_json = gr.JSON(value=st.cfg.to_dict(), label="Active configuration")
-            p_msg = gr.Markdown("")
+        # ------------------------------------------------------------ configuration
+        with gr.Tab("Configuration"):
+            gr.Markdown("Inspect and save the exact SmartDepth3D configuration used for research runs.")
+            config_json = gr.JSON(value=st.cfg.to_dict(), label="Active configuration")
+            config_override = gr.Textbox(
+                lines=5, label="Parameter overrides",
+                placeholder="disparity.max_disparity=40\nrefine.depth_gamma=1.2"
+            )
+            apply_config_btn = gr.Button("Apply configuration overrides")
+            config_message = gr.Markdown()
+            save_config_btn = gr.Button("Download configuration JSON")
+            config_file = gr.File(label="Configuration file")
 
-            def apply(txt):
-                o = {}
-                for line in txt.splitlines():
-                    if "=" in line:
-                        k, v = line.split("=", 1)
-                        try:
-                            o[k.strip()] = json.loads(v.strip())
-                        except json.JSONDecodeError:
-                            o[k.strip()] = v.strip()
+            def apply_config(text):
+                overrides = {}
+                for line in (text or "").splitlines():
+                    if "=" not in line:
+                        continue
+                    key, raw = line.split("=", 1)
+                    try:
+                        overrides[key.strip()] = json.loads(raw.strip())
+                    except json.JSONDecodeError:
+                        overrides[key.strip()] = raw.strip()
                 try:
-                    st.cfg = st.cfg.with_overrides(o)
-                except Exception as e:  # noqa: BLE001
-                    raise gr.Error(str(e))
-                return st.cfg.to_dict(), f"applied {len(o)} override(s); fingerprint `{st.cfg.fingerprint()}` (Studio sliders refresh on next preset/load)"
-            p_btn.click(apply, [p_txt], [p_json, p_msg])
+                    st.cfg = st.cfg.with_overrides(overrides)
+                except Exception as exc:
+                    raise gr.Error(f"Invalid configuration override: {exc}")
+                return st.cfg.to_dict(), f"Applied {len(overrides)} override(s). Fingerprint: `{st.cfg.fingerprint()}`"
+
+            def save_config():
+                import json
+                import tempfile
+                handle = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".json",
+                                                     prefix="smartdepth3d_config_", delete=False)
+                with handle:
+                    json.dump({"config": st.cfg.to_dict(), "fingerprint": st.cfg.fingerprint()}, handle, indent=2)
+                return handle.name
+
+            apply_config_btn.click(apply_config, [config_override], [config_json, config_message])
+            save_config_btn.click(save_config, None, [config_file])
