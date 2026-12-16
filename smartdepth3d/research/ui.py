@@ -276,10 +276,6 @@ def build_research(st: AppState):
                     ax.legend()
                 else:
                     verification_data["reason"] = "This algorithm needs a separate independent evaluator or an image/matrix-level comparison; plotted data is not automatically a parity test."
-                rows = []
-                for idx, row in table.iterrows():
-                    x_val, y_val = float(row["X value"]), float(row["Y value"])
-                    rows.append([str(row["Series"]), int(row["Data point"]), x_val, y_val, "", "", ""])
                 if gid == "depth_disparity":
                     rows = [["equation + implementation", i + 1, x, cy, ey, cy, abs(er[i])]
                             for i, (x, ey, cy) in enumerate(zip(eq_x, eq_y, code_y))]
