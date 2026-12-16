@@ -244,54 +244,75 @@ def build_research(st: AppState, studio_bindings=None):
             export_pdf_btn.click(export_pdf, None, [pdf_file])
 
         # ------------------------------------------------------------ experiments
-        with gr.Tab("Experiments & ablations"):
-            names = list(ex.VARIANTS)
-            e_sel = gr.CheckboxGroup(names, value=["complete_smartdepth3d", "naive_baseline", "no_depth_refinement",
-                                                   "no_temporal_stabilization", "hard_shifting"],
-                                     label="Variants (each = same pipeline + overrides)")
-            gr.Markdown("\n".join(f"- `{k}`: {v[0]}" for k, v in ex.VARIANTS.items()))
+        with gr.Tab("Experiments & parameter sweeps"):
+            gr.Markdown("Run ablations on the loaded input. Video temporal metrics require consecutive frames; a single image is not presented as temporal evidence.")
+            variant_names = list(ex.VARIANTS)
+            variant_select = gr.CheckboxGroup(
+                choices=variant_names,
+                value=[name for name in ("complete_smartdepth3d", "naive_baseline", "no_depth_refinement",
+                                         "no_temporal_stabilization", "hard_shifting") if name in ex.VARIANTS],
+                label="Ablation variants"
+            )
             with gr.Row():
-                e_start = gr.Number(0, label="Start frame (video)", precision=0)
-                e_n = gr.Slider(1, 16, value=6, step=1, label="Consecutive frames (>=2 enables temporal metrics)")
-            e_run = gr.Button("Run experiments", variant="primary")
-            e_table = gr.Dataframe(label="Measured results", wrap=True)
-            e_grid = gr.Image(label="Anaglyph per variant", height=420)
-            e_zip = gr.File(label="Experiment export (zip: configs, inputs, outputs, metrics, intermediates)")
+                start_frame = gr.Number(0, precision=0, label="Start video frame")
+                frame_count = gr.Slider(1, 16, value=6, step=1, label="Consecutive frames")
+                run_experiments_btn = gr.Button("Run ablation experiments", variant="primary")
+            experiment_table = gr.Dataframe(label="Measured experiment results", wrap=True)
+            experiment_grid = gr.Image(label="Output comparison grid", height=380)
+            experiment_archive = gr.File(label="Full experiment archive")
 
-            def run_ex(sel, start, n, progress=gr.Progress()):
+            def run_ablation(names, start, count, progress=gr.Progress()):
                 need()
-                if not sel:
-                    raise gr.Error("pick variants")
-                frames = st.load_clip(int(start), int(n))
-                depths = [st.raw_depth(f) for f in frames]
-                out = ex.run_experiments(st.cfg, sel, frames, depths, st.media.name, "experiments", st.estimator.model_type,
-                                         progress=lambda d, m: progress(d, desc=m))
+                if not names:
+                    raise gr.Error("Select at least one ablation variant.")
+                frames = st.load_clip(int(start), int(count))
+                if not frames:
+                    raise gr.Error("No frames could be read from the selected input.")
+                depths = [st.raw_depth(frame) for frame in frames]
+                backend = st.ensure_estimator().model_type
+                output = ex.run_experiments(
+                    st.cfg, names, frames, depths, st.media.name, "experiments", backend,
+                    progress=lambda value, message: progress(value, desc=message)
+                )
                 import pandas as pd
-                df = pd.DataFrame(out["rows"])
-                keep = [c for c in ("variant", "hole_fraction_left", "hole_fraction_right", "rel_parallax_range_px",
-                                    "comfort_ratio_vs_w30", "depth_smoothness_final", "flicker_depth_raw",
-                                    "flicker_depth_final", "time_pipeline_excl_depth_net_s", "mae_vs_reference_variant") if c in df]
-                return df[keep], out["grid"], ex.zip_experiment(out["root"])
-            e_run.click(run_ex, [e_sel, e_start, e_n], [e_table, e_grid, e_zip])
+                return pd.DataFrame(output["rows"]), output["grid"], ex.zip_experiment(output["root"])
+            run_experiments_btn.click(run_ablation, [variant_select, start_frame, frame_count],
+                                      [experiment_table, experiment_grid, experiment_archive])
 
-            gr.Markdown("### Parameter sweep (one parameter, real pipeline runs)")
+            gr.Markdown("### Parameter sweep")
             with gr.Row():
-                w_par = gr.Dropdown([p for p in PARAM_SPECS if p.split(".")[0] in ("disparity", "refine", "stereo")],
-                                    value="disparity.max_disparity", label="Parameter")
-                w_vals = gr.Textbox("20,30,40,50", label="Values (comma separated)")
-                w_btn = gr.Button("Sweep")
-            w_table = gr.Dataframe(label="Sweep results")
+                sweep_parameter = gr.Dropdown(
+                    choices=[path for path in PARAM_SPECS
+                             if path.split(".")[0] in ("disparity", "refine", "stereo")],
+                    value="disparity.max_disparity", label="Parameter"
+                )
+                sweep_values = gr.Textbox("20,30,40,50", label="Values (comma-separated)")
+                run_sweep_btn = gr.Button("Run sweep")
+            sweep_table = gr.Dataframe(label="Measured sweep results")
+            sweep_csv = gr.File(label="Sweep CSV")
 
-            def sweep(p, vals):
+            def run_sweep(path, values):
                 need()
                 try:
-                    vs = [float(v) for v in vals.split(",") if v.strip()]
+                    selected_values = [float(value.strip()) for value in values.split(",") if value.strip()]
                 except ValueError:
-                    raise gr.Error("values must be numbers")
-                f = st.media.frames[0]
+                    raise gr.Error("Enter comma-separated numeric values.")
+                if not selected_values:
+                    raise gr.Error("Enter at least one value.")
+                frame = st.media.frames[0]
+                rows = ex.parameter_sweep(st.cfg, path, selected_values, frame, st.raw_depth(frame))
+                import csv
+                import os
+                import tempfile
+                descriptor, output_path = tempfile.mkstemp(prefix="smartdepth3d_sweep_", suffix=".csv")
+                os.close(descriptor)
+                with open(output_path, "w", newline="", encoding="utf-8") as stream:
+                    writer = csv.DictWriter(stream, fieldnames=list(rows[0]) if rows else ["parameter", "value"])
+                    writer.writeheader()
+                    writer.writerows(rows)
                 import pandas as pd
-                return pd.DataFrame(ex.parameter_sweep(st.cfg, p, vs, f, st.raw_depth(f)))
-            w_btn.click(sweep, [w_par, w_vals], [w_table])
+                return pd.DataFrame(rows), output_path
+            run_sweep_btn.click(run_sweep, [sweep_parameter, sweep_values], [sweep_table, sweep_csv])
 
         # ------------------------------------------------------------ parameters
         with gr.Tab("Parameters"):
