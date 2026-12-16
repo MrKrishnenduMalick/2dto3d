@@ -128,7 +128,10 @@ def build_research(st: AppState):
                 import os
                 import tempfile
                 from ..core.disparity import transfer_curve, effective_D
-                from ..dashboard.equations import equation_block, equation_parts
+                from ..dashboard.equations import equation_block
+                from .graph_data import graph_dataframe
+
+                # Keep the selected parameters as the active configuration for all subsequent exports.
                 st.cfg = st.cfg.with_overrides({
                     "disparity.max_disparity": int(max_disp),
                     "disparity.convergence": float(convergence),
@@ -141,91 +144,99 @@ def build_research(st: AppState):
                     "refine.bilateral_sigma_space": float(bilateral_space),
                 })
                 cfg = st.cfg
-                # Mathematical and implementation outputs share the exact implementation domain.
-                x = np.linspace(0.0, 1.0, 501, dtype=np.float32)
-                frame_width = st.media.frames[0].shape[1] if st.media else cfg.disparity.reference_width
-                d_eff = effective_D(cfg.disparity, frame_width)
-                # Match the production curve exactly, including its float32 implementation and epsilon terms.
-                implementation = np.asarray(transfer_curve(x, cfg.disparity, frame_width), dtype=np.float64)
-                # Independent scalar equation evaluation, mirroring the documented mathematical definition.
-                c0 = float(cfg.disparity.convergence)
-                g0 = float(cfg.disparity.exponent)
-                a0 = float(cfg.disparity.log_weight)
-                k0 = float(cfg.disparity.log_k)
-                m0 = max(c0, 1.0 - c0)
-                def f_value(value):
-                    value = np.maximum(np.asarray(value, dtype=np.float64), 0.0)
-                    log_part = np.log1p(k0 * value) / (np.log1p(k0) + 1e-8)
-                    return a0 * log_part + (1.0 - a0) * np.power(value, g0)
-                numerator = np.sign(x.astype(np.float64) - c0) * (d_eff / 2.0) * f_value(np.abs(x - c0))
-                equation_y = numerator / (f_value(m0) + 1e-8)
-                equation_per_eye = equation_y.copy()
-                # Render processed-data graphs only from a real loaded input. The disparity
-                # equation itself remains analytical and can be checked without uploading media.
                 graph_id = graphs.NAME_TO_ID[name]
                 result = None
                 if st.media is not None:
                     result = st.preview(0, cfg)
                 elif graph_id in ("depth_hist", "disp_hist", "foreground"):
                     raise gr.Error("This graph requires a loaded image/video and an actual pipeline run.")
+
                 context = GraphContext(
                     result=result,
                     frame_width=result.depth_final.shape[1] if result is not None else
-                                (st.media.frames[0].shape[1] if st.media else None),
+                                (st.media.frames[0].shape[1] if st.media else cfg.disparity.reference_width or None),
                     frame_label=st.media.name if st.media else "Analytical domain"
                 )
                 try:
                     figure = graphs.make_graph(name, cfg, result, st.last_seq, context)
+                    table = graph_dataframe(name, cfg, result, st.last_seq, context)
                 except ValueError as exc:
                     raise gr.Error(str(exc))
-                # For disparity graphs, overlay the independent equation and exact production implementation.
-                if graph_id == 'depth_disparity':
+
+                # The disparity transfer has an independent scalar evaluator. Other graphs
+                # export their own plotted X/Y series and are explicitly labelled as visual
+                # analysis until a separate parity evaluator exists for their algorithms.
+                if graph_id == "depth_disparity":
+                    x = np.linspace(0.0, 1.0, 501, dtype=np.float32)
+                    frame_width = context.frame_width
+                    d_eff = effective_D(cfg.disparity, frame_width)
+                    implementation_y = np.asarray(
+                        transfer_curve(x, cfg.disparity, frame_width), dtype=np.float64
+                    ) * 2.0
+                    c0 = float(cfg.disparity.convergence)
+                    g0 = float(cfg.disparity.exponent)
+                    a0 = float(cfg.disparity.log_weight)
+                    k0 = float(cfg.disparity.log_k)
+                    m0 = max(c0, 1.0 - c0)
+
+                    def f_value(value):
+                        value = np.maximum(np.asarray(value, dtype=np.float64), 0.0)
+                        log_part = np.log1p(k0 * value) / (np.log1p(k0) + 1e-8)
+                        return a0 * log_part + (1.0 - a0) * np.power(value, g0)
+
+                    equation_y = (
+                        np.sign(x.astype(np.float64) - c0) * (d_eff / 2.0)
+                        * f_value(np.abs(x.astype(np.float64) - c0))
+                        / (f_value(m0) + 1e-8)
+                    ) * 2.0
+                    error = equation_y - implementation_y
                     ax = figure.axes[0]
                     ax.clear()
-                    ax.plot(x, 2.0 * equation_per_eye, label="Mathematical equation (relative parallax)", linewidth=2)
-                    ax.plot(x, 2.0 * implementation, "--", label="Production disparity mapping (2 × transfer_curve())", linewidth=1.8)
+                    ax.plot(x, equation_y, label="Independent mathematical equation", linewidth=2)
+                    ax.plot(x, implementation_y, "--", label="Production transfer_curve()", linewidth=1.8)
                     ax.set_title("Equation vs production implementation")
                     ax.set_xlabel("Normalized depth x")
                     ax.set_ylabel("Relative parallax between eyes (pixels)")
                     ax.grid(True, alpha=0.25)
                     ax.legend()
-                if graph_id == "depth_disparity":
-                    # Production transfer_curve returns per-eye shift; the plot reports the
-                    # relative disparity between eyes, therefore both arrays are multiplied by 2.
-                    equation_y = equation_per_eye * 2.0
-                    implementation = implementation * 2.0
-                    error = equation_y - implementation
                     verification = {
                         "graph": name,
                         "status": "compared",
-                        "comparison": "Independent scalar equation vs production transfer_curve (relative parallax units)",
+                        "comparison": "Independent scalar equation vs production transfer_curve(); both expressed as relative parallax",
                         "max_absolute_error_px": float(np.max(np.abs(error))),
                         "mean_absolute_error_px": float(np.mean(np.abs(error))),
                         "rmse_px": float(np.sqrt(np.mean(error ** 2))),
                         "domain": "x in [0, 1], 501 samples",
                         "effective_max_disparity_px": float(d_eff),
                         "configuration_fingerprint": cfg.fingerprint(),
+                        "tolerance_px": 1e-5,
+                        "matches_within_tolerance": bool(np.max(np.abs(error)) <= 1e-5),
                     }
-                    values = np.column_stack([x, equation_y, implementation, np.abs(error)]).tolist()
+                    values = np.column_stack([x, equation_y, implementation_y, np.abs(error)]).tolist()
+                    csv_rows = zip(x.tolist(), equation_y.tolist(), implementation_y.tolist(), np.abs(error).tolist())
                 else:
+                    values = table[["X value", "Y value"]].to_numpy(dtype=float).tolist()
                     verification = {
                         "graph": name,
-                        "status": "visualization_only",
-                        "note": "This graph uses its declared analytical formula or processed StageResult; an independent equation-to-code parity evaluator is not yet implemented for this algorithm.",
-                        "configuration_fingerprint": cfg.fingerprint(),
+                        "status": "plotted_data_exported",
+                        "note": "X/Y values are the series plotted by the graph. This graph does not yet have an independent equation-to-code parity evaluator.",
                         "data_source": getattr(figure, "_sd", {}).get("kind", "unknown"),
+                        "configuration_fingerprint": cfg.fingerprint(),
                     }
-                    from .graph_data import graph_dataframe
-                    table = graph_dataframe(name, cfg, result, st.last_seq, context)
-                    values = table[["X value", "Y value"]].to_numpy(dtype=float).tolist()
-                    values = [[row[0], row[1], float("nan"), float("nan")] for row in values]
-                import matplotlib.pyplot as plt
+                    csv_rows = ((float(row[0]), float(row[1]), "", "") for row in values)
+
                 fd_csv, csv_path = tempfile.mkstemp(prefix="smartdepth3d_graph_", suffix=".csv")
                 os.close(fd_csv)
                 with open(csv_path, "w", newline="", encoding="utf-8") as stream:
                     writer = csv.writer(stream)
-                    writer.writerow(["x", "equation_y", "implementation_y", "absolute_error"])
-                    writer.writerows(zip(x.tolist(), equation_y.tolist(), implementation.tolist(), np.abs(error).tolist()))
+                    writer.writerow(["x", "y", "equation_y", "implementation_y", "absolute_error"])
+                    if graph_id == "depth_disparity":
+                        writer.writerows(
+                            (row[0], row[1], row[1], row[2], row[3])
+                            for row in values
+                        )
+                    else:
+                        writer.writerows((row[0], row[1], "", "", "") for row in values)
                 fd_png, png_path = tempfile.mkstemp(prefix="smartdepth3d_graph_", suffix=".png")
                 os.close(fd_png)
                 figure.savefig(png_path, dpi=200, bbox_inches="tight")
@@ -239,6 +250,7 @@ def build_research(st: AppState):
                             bilateral_color_control, bilateral_space_control]
             graph_outputs = [equation_view, verification_view, graph_view, xy_table, graph_csv, graph_png]
             run_graph_btn.click(graph_analysis, graph_inputs, graph_outputs)
+            graph_select.change(graph_analysis, graph_inputs, graph_outputs)
             for control in (disparity_control, convergence_control, exponent_control, log_weight_control, log_k_control,
                            smooth_control, bilateral_d_control, bilateral_color_control, bilateral_space_control):
                 control.release(graph_analysis, graph_inputs, graph_outputs)
