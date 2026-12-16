@@ -15,14 +15,13 @@ from .metrics import stage_metrics
 
 
 def build_research(st: AppState, studio_bindings=None):
-    """Build the self-contained, research-only interface."""
+    """Self-contained research-only Gradio interface."""
     gr.Markdown(
-        "Run reproducible experiments on uploaded images or videos. "
-        "Analytical curves are explicitly labelled; processed-data graphs require an actual pipeline run."
+        "Research Studio collects reproducible evidence from the SmartDepth3D pipeline. "
+        "Analytical curves are distinguished from measurements that require a real input run."
     )
     fp = gr.Markdown(f"Configuration fingerprint: `{st.cfg.fingerprint()}`")
 
-    # Research Studio owns media loading; it no longer depends on the commercial editor.
     with gr.Row():
         model = gr.Dropdown(
             choices=["depth-anything-v2-small", "depth-anything-v2-base",
@@ -30,12 +29,9 @@ def build_research(st: AppState, studio_bindings=None):
             value=st.cfg.depth.model, label="Depth backend"
         )
         load_model_btn = gr.Button("Load depth model")
-        model_status = gr.Markdown("Model not loaded yet.")
+        model_status = gr.Markdown("Model not loaded.")
     with gr.Row():
-        media_input = gr.File(
-            label="Upload research image or video",
-            file_types=["image", "video"], type="filepath"
-        )
+        media_input = gr.File(label="Research input (image/video)", file_types=["image", "video"], type="filepath")
         load_media_btn = gr.Button("Load input", variant="primary")
         media_status = gr.Markdown("No input loaded.")
 
@@ -55,17 +51,10 @@ def build_research(st: AppState, studio_bindings=None):
 
     load_media_btn.click(load_input, [media_input], [media_status])
 
-    # The existing analysis modules below use the same AppState and core pipeline.
-
-    gr.Markdown("Research mode runs the **same engine and the same configuration** as Studio "
-                "(see the fingerprint). Nothing here is simulated; every figure/metric is computed from a real run.")
-    fp = gr.Markdown(f"config fingerprint `{st.cfg.fingerprint()}`")
-
     def need():
         if st.media is None:
-            raise gr.Error("Load an image or video in Studio first.")
+            raise gr.Error("Load an image or video in Research Studio first.")
 
-    with gr.Tabs():
         # ------------------------------------------------------------ stages
         with gr.Tab("Pipeline stages"):
             with gr.Row():
