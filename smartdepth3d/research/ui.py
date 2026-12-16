@@ -288,7 +288,7 @@ def build_research(st: AppState):
                 fd, csv_path = tempfile.mkstemp(prefix="smartdepth3d_graph_", suffix=".csv")
                 os.close(fd)
                 with open(csv_path, "w", newline="", encoding="utf-8") as handle:
-                    writer = __import__("csv").writer(handle)
+                    writer = csv.writer(handle)
                     writer.writerow(["series", "point", "x", "y", "equation_y", "implementation_y", "absolute_error"])
                     writer.writerows(rows)
                 fd, png_path = tempfile.mkstemp(prefix="smartdepth3d_graph_", suffix=".png")
