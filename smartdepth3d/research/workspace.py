@@ -15,7 +15,7 @@ def build_research_workspace(state):
     """Parameters, images, equations, plots and numerical values share one config/result."""
     gr.Markdown(
         "### Synchronized research workspace\n"
-        "Load media in **3D Movie Editor → 3D Processing** first. "
+        "Load media in **Research Studio** first. The research application owns its input and preview workflow. "
         "Graph values are extracted from the same plotted calculations and active configuration."
     )
     with gr.Row(equal_height=True):
@@ -57,7 +57,7 @@ def build_research_workspace(state):
 
     def analyse(idx, max_disp, conv, depth_gamma, selected_graph):
         if state.media is None:
-            raise gr.Error("Load an image or video in 3D Movie Editor → 3D Processing first.")
+            raise gr.Error("Load an image or video in Research Studio first.")
         state.cfg = state.cfg.with_overrides({
             "disparity.max_disparity": int(max_disp),
             "disparity.convergence": float(conv),
@@ -160,7 +160,7 @@ def build_research_workspace(state):
 
     def export_paper_table(idx, max_disp, conv, depth_gamma):
         if state.media is None:
-            raise gr.Error("Load an image or video in 3D Processing before exporting the paper table.")
+            raise gr.Error("Load an image or video in Research Studio before exporting the paper table.")
         state.cfg = state.cfg.with_overrides({
             "disparity.max_disparity": int(max_disp),
             "disparity.convergence": float(conv),
