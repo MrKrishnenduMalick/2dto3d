@@ -160,13 +160,14 @@ def build_research(st: AppState):
                 numerator = np.sign(x.astype(np.float64) - c0) * (d_eff / 2.0) * f_value(np.abs(x - c0))
                 equation_y = numerator / (f_value(m0) + 1e-8)
                 equation_per_eye = equation_y.copy()
-                # The equation check is analytical and can run without an image.
-                # Image-derived graphs require an actual pipeline run.
+                # Render processed-data graphs only from a real loaded input. The disparity
+                # equation itself remains analytical and can be checked without uploading media.
                 graph_id = graphs.NAME_TO_ID[name]
                 result = None
                 if st.media is not None:
-                    # Keep processed images and metrics current when a source has been loaded.
                     result = st.preview(0, cfg)
+                elif graph_id in ("depth_hist", "disp_hist", "foreground"):
+                    raise gr.Error("This graph requires a loaded image/video and an actual pipeline run.")
                 context = GraphContext(
                     result=result,
                     frame_width=result.depth_final.shape[1] if result is not None else
