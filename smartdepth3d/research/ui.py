@@ -187,11 +187,36 @@ def build_research(st: AppState, studio_bindings=None):
                     ax.set_ylabel("Relative parallax between eyes (pixels)")
                     ax.grid(True, alpha=0.25)
                     ax.legend()
-                # The disparity graph uses relative inter-eye parallax (2*s); the production API
-                # returns per-eye shift s. Convert both sampled series to the graph's units.
-                equation_y = equation_y * 2.0
-                implementation = implementation * 2.0
-                error = equation_y - implementation
+                if graph_id == "depth_disparity":
+                    # Production transfer_curve returns per-eye shift; the plot reports the
+                    # relative disparity between eyes, therefore both arrays are multiplied by 2.
+                    equation_y = equation_y * 2.0
+                    implementation = implementation * 2.0
+                    error = equation_y - implementation
+                    verification = {
+                        "graph": name,
+                        "status": "compared",
+                        "comparison": "Independent scalar equation vs production transfer_curve (relative parallax units)",
+                        "max_absolute_error_px": float(np.max(np.abs(error))),
+                        "mean_absolute_error_px": float(np.mean(np.abs(error))),
+                        "rmse_px": float(np.sqrt(np.mean(error ** 2))),
+                        "domain": "x in [0, 1], 501 samples",
+                        "effective_max_disparity_px": float(d_eff),
+                        "configuration_fingerprint": cfg.fingerprint(),
+                    }
+                    values = np.column_stack([x, equation_y, implementation, np.abs(error)]).tolist()
+                else:
+                    verification = {
+                        "graph": name,
+                        "status": "visualization_only",
+                        "note": "This graph uses its declared analytical formula or processed StageResult; an independent equation-to-code parity evaluator is not yet implemented for this algorithm.",
+                        "configuration_fingerprint": cfg.fingerprint(),
+                        "data_source": getattr(figure, "_sd", {}).get("kind", "unknown"),
+                    }
+                    from .graph_data import graph_dataframe
+                    table = graph_dataframe(name, cfg, result, st.last_seq, context)
+                    values = table[["X value", "Y value"]].to_numpy(dtype=float).tolist()
+                    values = [[row[0], row[1], float("nan"), float("nan")] for row in values]
                 import matplotlib.pyplot as plt
                 fd_csv, csv_path = tempfile.mkstemp(prefix="smartdepth3d_graph_", suffix=".csv")
                 os.close(fd_csv)
@@ -205,20 +230,6 @@ def build_research(st: AppState, studio_bindings=None):
                 plt.close(figure)
                 equation_text = equation_block(graph_id, cfg, context)
                 equation_source, _equation_details = equation_parts(graph_id, cfg, context)
-                verification = {
-                    "graph": name,
-                    "graph_type": graphs.data_kind(graph_id, st.media is not None, st.media is not None and st.media.kind == "video"),
-                    "equation_source": equation_source,
-                    "comparison": "Independent scalar equation vs production transfer_curve for disparity mapping",
-                    "max_absolute_error_px": float(np.max(np.abs(error))),
-                    "mean_absolute_error_px": float(np.mean(np.abs(error))),
-                    "rmse_px": float(np.sqrt(np.mean(error ** 2))),
-                    "domain": "x in [0, 1], 501 samples",
-                    "effective_max_disparity_px": float(d_eff),
-                    "configuration_fingerprint": cfg.fingerprint(),
-                    "interpretation": "This numeric verification applies only to the disparity transfer equation. Other selected graphs are displayed from their graph function and are not claimed to have an independent equation/code error test here.",
-                }
-                values = np.column_stack([x, equation_y, implementation, np.abs(error)]).tolist()
                 return equation_text, verification, figure, values, csv_path, png_path
 
             graph_inputs = [graph_select, disparity_control, convergence_control, exponent_control,
