@@ -1,4 +1,4 @@
-"""Research mode UI. Reads the SAME AppState / config / engine as Studio."""
+"""Research-only Gradio interface for reproducible SmartDepth3D experiments."""
 import json
 from typing import List
 
@@ -14,7 +14,7 @@ from .graphs import GraphContext
 from .metrics import stage_metrics
 
 
-def build_research(st: AppState, studio_bindings=None):
+def build_research(st: AppState):
     """Self-contained research-only Gradio interface."""
     gr.Markdown(
         "Research Studio collects reproducible evidence from the SmartDepth3D pipeline. "
