@@ -106,6 +106,11 @@ def build_research(st: AppState, studio_bindings=None):
             with gr.Row():
                 log_weight_control = gr.Slider(0, 1, value=st.cfg.disparity.log_weight, step=0.05, label="Log / power blend")
                 log_k_control = gr.Slider(0.1, 10, value=st.cfg.disparity.log_k, step=0.1, label="Log strength")
+            with gr.Row():
+                smooth_control = gr.Slider(0, 31, value=st.cfg.disparity.smooth_kernel, step=2, label="Disparity smoothing kernel")
+                bilateral_d_control = gr.Slider(1, 31, value=st.cfg.refine.bilateral_d, step=2, label="Bilateral diameter")
+                bilateral_color_control = gr.Slider(1, 255, value=st.cfg.refine.bilateral_sigma_color, step=1, label="Bilateral colour sigma")
+                bilateral_space_control = gr.Slider(1, 255, value=st.cfg.refine.bilateral_sigma_space, step=1, label="Bilateral space sigma")
                 run_graph_btn = gr.Button("Update equation and algorithm graphs", variant="primary")
             equation_view = gr.Markdown()
             verification_view = gr.JSON(label="Equation / implementation comparison")
@@ -118,7 +123,7 @@ def build_research(st: AppState, studio_bindings=None):
             graph_csv = gr.File(label="Download graph data (CSV)")
             graph_png = gr.File(label="Download graph (PNG)")
 
-            def graph_analysis(name, max_disp, convergence, exponent, log_weight, log_k):
+            def graph_analysis(name, max_disp, convergence, exponent, log_weight, log_k, smooth_kernel, bilateral_d, bilateral_color, bilateral_space):
                 import csv
                 import os
                 import tempfile
@@ -130,6 +135,10 @@ def build_research(st: AppState, studio_bindings=None):
                     "disparity.exponent": float(exponent),
                     "disparity.log_weight": float(log_weight),
                     "disparity.log_k": float(log_k),
+                    "disparity.smooth_kernel": int(smooth_kernel),
+                    "refine.bilateral_d": int(bilateral_d),
+                    "refine.bilateral_sigma_color": float(bilateral_color),
+                    "refine.bilateral_sigma_space": float(bilateral_space),
                 })
                 cfg = st.cfg
                 # Mathematical and implementation outputs share the exact implementation domain.
@@ -204,7 +213,8 @@ def build_research(st: AppState, studio_bindings=None):
                 return equation_text, verification, figure, values, csv_path, png_path
 
             graph_inputs = [graph_select, disparity_control, convergence_control, exponent_control,
-                            log_weight_control, log_k_control]
+                            log_weight_control, log_k_control, smooth_control, bilateral_d_control,
+                            bilateral_color_control, bilateral_space_control]
             graph_outputs = [equation_view, verification_view, graph_view, xy_table, graph_csv, graph_png]
             run_graph_btn.click(graph_analysis, graph_inputs, graph_outputs)
             for control in (disparity_control, convergence_control, exponent_control, log_weight_control, log_k_control):
