@@ -128,7 +128,7 @@ def build_research(st: AppState, studio_bindings=None):
                 import os
                 import tempfile
                 from ..core.disparity import transfer_curve, effective_D
-                from ..dashboard.equations import equation_block
+                from ..dashboard.equations import equation_block, equation_parts
                 st.cfg = st.cfg.with_overrides({
                     "disparity.max_disparity": int(max_disp),
                     "disparity.convergence": float(convergence),
@@ -204,14 +204,19 @@ def build_research(st: AppState, studio_bindings=None):
                 figure.savefig(png_path, dpi=200, bbox_inches="tight")
                 plt.close(figure)
                 equation_text = equation_block(graph_id, cfg, context)
+                equation_source, _equation_details = equation_parts(graph_id, cfg, context)
                 verification = {
-                    "comparison": "Independent scalar equation vs production transfer_curve",
+                    "graph": name,
+                    "graph_type": graphs.data_kind(graph_id, st.media is not None, st.media is not None and st.media.kind == "video"),
+                    "equation_source": equation_source,
+                    "comparison": "Independent scalar equation vs production transfer_curve for disparity mapping",
                     "max_absolute_error_px": float(np.max(np.abs(error))),
                     "mean_absolute_error_px": float(np.mean(np.abs(error))),
                     "rmse_px": float(np.sqrt(np.mean(error ** 2))),
                     "domain": "x in [0, 1], 501 samples",
                     "effective_max_disparity_px": float(d_eff),
                     "configuration_fingerprint": cfg.fingerprint(),
+                    "interpretation": "This numeric verification applies only to the disparity transfer equation. Other selected graphs are displayed from their graph function and are not claimed to have an independent equation/code error test here.",
                 }
                 values = np.column_stack([x, equation_y, implementation, np.abs(error)]).tolist()
                 return equation_text, verification, figure, values, csv_path, png_path
