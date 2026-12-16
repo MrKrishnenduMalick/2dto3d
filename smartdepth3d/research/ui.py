@@ -33,17 +33,6 @@ def _write_csv(path, rows, headers):
     return output
 
 
-def _graph_domain(graph_id, cfg, context):
-    """Return the common domain for the equation and engine implementations."""
-    if graph_id in ("depth_disparity", "exponent", "convergence",
-                    "foreground", "temporal"):
-        return np.linspace(0.0, 1.0, 501, dtype=np.float32)
-    if graph_id == "splat":
-        s = cfg.stereo
-        return np.linspace(-s.splat_radius - 0.5, s.splat_radius + 0.5, 201)
-    return None
-
-
 def _verify_disparity(cfg, width):
     """Compare an independent float64 transcription to the production float32 API."""
     x = np.linspace(0.0, 1.0, 501, dtype=np.float32)
