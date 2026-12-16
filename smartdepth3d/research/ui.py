@@ -10,6 +10,7 @@ from ..config import PARAM_SPECS, SmartDepthConfig
 from ..viz import stage_images
 from . import experiments as ex
 from . import graphs, surface
+from .graphs import GraphContext
 from .metrics import stage_metrics
 
 
