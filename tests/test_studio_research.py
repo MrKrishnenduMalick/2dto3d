@@ -195,6 +195,13 @@ def test_experiments_run_and_save(st, tmp_path):
         assert os.path.exists(os.path.join(root, k))
 
 
+def test_experiments_require_explicit_complete_reference(st, tmp_path):
+    frame = st.media.frames[0]
+    with pytest.raises(ValueError, match="complete_smartdepth3d"):
+        ex.run_experiments(st.cfg, ["naive_baseline"], [frame], [st.raw_depth(frame)],
+                           "x.png", str(tmp_path), "pseudo")
+
+
 def test_single_image_temporal_metric_is_na(st, tmp_path):
     f = st.media.frames[:1]
     out = ex.run_experiments(st.cfg, ["complete_smartdepth3d"], f, [st.raw_depth(f[0])], "x.png", str(tmp_path), "pseudo")
