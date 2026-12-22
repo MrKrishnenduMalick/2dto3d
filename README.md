@@ -8,8 +8,8 @@ SmartDepth3D is a research-oriented implementation for monocular 2D-to-stereosco
 2. **Run the pipeline** — inspect original input, depth stages, disparity, stereo views, hole masks and anaglyph output. Pipeline metrics are calculated from the actual StageResult.
 3. **Explore graphs** — select one of the research graphs, adjust relevant parameters and update the plot. Analytical curves, processed-frame measurements, video measurements and synthetic demonstrations are labelled by source.
 4. **Check equation/code agreement** — the disparity transfer has an independently evaluated equation-versus-production-function check with an overlay, error curve, MAE, RMSE and maximum absolute error. Other graph series are exported as plotted data but are not represented as independent parity checks unless an evaluator is explicitly implemented.
-5. **Run experiments** — perform ablations and parameter sweeps against actual uploaded frames. Temporal measurements require consecutive video frames.
-6. **Export evidence** — download graph coordinates as CSV, graph PNG, experiment metadata JSON, complete ablation archive, graph workbook, graph PNG archive and paper-oriented PDF report.
+5. **Run experiments** — perform ablations and parameter sweeps against actual uploaded frames. Ablations require the `complete_smartdepth3d` reference variant; it is always run first. Temporal measurements require consecutive video frames. The anaglyph pixel-MAE comparison is only a difference from that reference output, not ground-truth accuracy or perceptual quality.
+6. **Export evidence** — download the selected graph coordinates as CSV, graph PNG and metadata JSON; export all graph data to an XLSX workbook (one sheet per graph plus configuration metadata); export all graph PNGs as a ZIP; and generate a paper-oriented PDF graph report. Ablation runs also produce per-variant configurations, metrics, stage images, NPZ depth arrays, summary CSV/JSON, metadata and a comparison grid.
 
 ## Run locally
 
@@ -18,6 +18,7 @@ python -m venv .venv
 # Windows: .venv\\Scripts\\activate
 # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
+# openpyxl is included for XLSX workbook export
 python app.py
 ```
 
@@ -41,6 +42,8 @@ python tests/e2e_gradio_client.py
 - Numerical equation/code agreement verifies implementation consistency for the checked equation; it does not establish depth accuracy or perceptual quality.
 - Pseudo-depth is a heuristic fallback. It must not be reported as inference from a trained Depth Anything model.
 - Automated tests validate software behaviour. They do not replace experiments on real images/videos or evaluation against ground-truth depth datasets.
+- XLSX export uses the `openpyxl` dependency listed in `requirements.txt`.
+- Ablation `pixel_mae_vs_complete_anaglyph` measures pixel-wise output difference from the complete configuration; it is not a quality score.
 
 ## Project structure
 
