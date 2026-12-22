@@ -61,6 +61,18 @@ def run_variant(base: SmartDepthConfig, name: str, frames: List[np.ndarray], raw
 def run_experiments(base: SmartDepthConfig, names: List[str], frames: List[np.ndarray], raw_depths: List[np.ndarray],
                     input_name: str, out_root: str = "experiments", depth_backend: str = "?",
                     progress: Optional[Callable] = None, save_images: bool = True) -> Dict:
+    if not names:
+        raise ValueError("Select at least one experiment variant.")
+    unknown = [name for name in names if name not in VARIANTS]
+    if unknown:
+        raise ValueError(f"Unknown experiment variant(s): {unknown}")
+    if "complete_smartdepth3d" not in names:
+        raise ValueError("Include complete_smartdepth3d so every variant has the same explicit reference output.")
+    if not frames or len(frames) != len(raw_depths):
+        raise ValueError("Provide matching non-empty frame and raw-depth sequences.")
+    # The complete configuration is always evaluated first and is the sole reference,
+    # regardless of the order in which the UI selection was made.
+    names = ["complete_smartdepth3d"] + [name for name in names if name != "complete_smartdepth3d"]
     ts = time.strftime("%Y%m%d_%H%M%S")
     root = Path(out_root) / f"{ts}_{Path(input_name).stem}"
     root.mkdir(parents=True, exist_ok=True)
@@ -70,9 +82,11 @@ def run_experiments(base: SmartDepthConfig, names: List[str], frames: List[np.nd
             progress(i / max(len(names), 1), f"{name}")
         cfg, seq, m = run_variant(base, name, frames, raw_depths)
         r = seq[-1]
-        if name == names[0] or name == "complete_smartdepth3d":
-            ref_out = ref_out if ref_out is not None and name != "complete_smartdepth3d" else r.anaglyph
-        m["mae_vs_reference_variant"] = round(mae_between(r.anaglyph, ref_out), 3) if ref_out is not None else None
+        if name == "complete_smartdepth3d":
+            ref_out = r.anaglyph.copy()
+        # Pixel MAE against the complete configuration is a difference measure,
+        # not a ground-truth image-quality or depth-accuracy metric.
+        m["pixel_mae_vs_complete_anaglyph"] = round(mae_between(r.anaglyph, ref_out), 3)
         d = root / name
         d.mkdir(exist_ok=True)
         with open(d / "config.json", "w") as f:
@@ -116,6 +130,8 @@ def run_experiments(base: SmartDepthConfig, names: List[str], frames: List[np.nd
     meta = {"timestamp": ts, "input": input_name, "n_frames": len(frames), "frame_size": list(frames[0].shape[:2][::-1]),
             "depth_backend": depth_backend, "base_fingerprint": base.fingerprint(), "base_config": base.to_dict(),
             "python": platform.python_version(), "opencv": cv2.__version__, "numpy": np.__version__,
+            "reference_variant": "complete_smartdepth3d",
+            "comparison_metric": "pixel MAE between generated anaglyphs; not ground-truth accuracy or perceptual quality",
             "note": "temporal metrics are only meaningful when frames are consecutive"}
     with open(root / "meta.json", "w") as f:
         json.dump(meta, f, indent=2)
