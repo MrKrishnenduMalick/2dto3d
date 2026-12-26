@@ -62,3 +62,14 @@ The original ZIP also contains:
 - a combined `graph_xy_datasets.csv` of about 403 MB.
 
 These files are still not all committed to this Git directory. The 403 MB combined CSV should not be committed as a normal Git blob; use Git LFS or a versioned GitHub Release. This remains a partial publication until the native X–Y data and remaining sweep exports are added.
+
+
+## Source archive and integrity
+
+The expanded source archive used for this dataset is documented in [SOURCE_ARCHIVE_PROVENANCE.md](SOURCE_ARCHIVE_PROVENANCE.md). It records the source ZIP's SHA-256 and exact SHA-256 checksums for key numerical exports. This lets a reviewer distinguish archive compression from data alteration and verify the extracted core files byte-for-byte.
+
+The source ZIP is 70.75 MiB. Its `graph_xy_datasets.csv` entry is 403,192,580 bytes when extracted and 38,310,017 bytes compressed inside the ZIP. The larger number is the uncompressed size of that one CSV, not the compressed archive size.
+
+**Compression policy:** use lossless ZIP compression. Do not downsample graph coordinates, round values, interpolate points, or relabel analytical curves as measurements from the input video. The graph inventory and experiment metadata determine whether a series is analytical/configuration-based or derived from processed video frames.
+
+**Publication status:** provenance and checksum documentation have been added. The full 70.75 MiB archive and all 2,949 source entries are not yet stored in this Git directory; this repository therefore remains a partial publication of the full source archive.
