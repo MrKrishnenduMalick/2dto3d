@@ -1,0 +1,79 @@
+[
+  {
+    "check": "Signed blended-log-power disparity equation",
+    "n_values": 1001,
+    "mae": 9.422145082466099e-07,
+    "rmse": 1.1856510317476428e-06,
+    "max_abs_error": 4.044764448707383e-06,
+    "unit": "per-eye pixels",
+    "tolerance": 2e-05,
+    "status": "PASS",
+    "interpretation": "Independent formula versus production transfer_curve; consistency only."
+  },
+  {
+    "check": "Disparity graph series vs production transfer",
+    "n_values": 1001,
+    "mae": 0.0,
+    "rmse": 0.0,
+    "max_abs_error": 0.0,
+    "unit": "per-eye pixels",
+    "tolerance": 1e-07,
+    "status": "PASS",
+    "interpretation": "Graph and production function use the same transfer implementation."
+  },
+  {
+    "check": "Finite Gaussian splat kernel",
+    "n_values": 5,
+    "mae": 0.0,
+    "rmse": 0.0,
+    "max_abs_error": 0.0,
+    "unit": "normalized weight",
+    "tolerance": 1e-12,
+    "status": "PASS",
+    "interpretation": "Independent finite-kernel equation versus production tap generator."
+  },
+  {
+    "check": "Depth-dependent splat weight",
+    "n_values": 1001,
+    "mae": 0.0,
+    "rmse": 0.0,
+    "max_abs_error": 0.0,
+    "unit": "relative accumulation weight",
+    "tolerance": 1e-12,
+    "status": "PASS",
+    "interpretation": "Independent configured weighting equation versus production function."
+  },
+  {
+    "check": "Temporal EMA recurrence",
+    "n_values": 20,
+    "mae": 0.0,
+    "rmse": 0.0,
+    "max_abs_error": 0.0,
+    "unit": "normalized depth",
+    "tolerance": 1e-07,
+    "status": "PASS",
+    "interpretation": "Independent recurrence versus production EMA update."
+  },
+  {
+    "check": "Left-eye shift equation",
+    "n_values": 1001,
+    "mae": 0.0,
+    "rmse": 0.0,
+    "max_abs_error": 0.0,
+    "unit": "pixels",
+    "tolerance": 1e-06,
+    "status": "PASS",
+    "interpretation": "Independent eye-balance equation versus production."
+  },
+  {
+    "check": "Right-eye shift equation",
+    "n_values": 1001,
+    "mae": 0.0,
+    "rmse": 0.0,
+    "max_abs_error": 0.0,
+    "unit": "pixels",
+    "tolerance": 1e-06,
+    "status": "PASS",
+    "interpretation": "Independent eye-balance equation versus production."
+  }
+]
