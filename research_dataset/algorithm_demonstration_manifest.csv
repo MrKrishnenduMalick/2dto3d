@@ -1,0 +1,5 @@
+video_folder,frame,stages_exported,interpretation
+01_vid1,frame_00000,"Original; Raw depth; Refined depth; Final depth; Disparity; Left view; Right view; Anaglyph 3D","Actual pipeline outputs; relative depth, not metric distance."
+01_vid1,frame_00040,"Original; Raw depth; Refined depth; Final depth; Disparity; Left view; Right view; Anaglyph 3D","Actual pipeline outputs; relative depth, not metric distance."
+01_vid1,frame_00080,"Original; Raw depth; Refined depth; Final depth; Disparity; Left view; Right view; Anaglyph 3D","Actual pipeline outputs; relative depth, not metric distance."
+01_vid1,frame_00119,"Original; Raw depth; Refined depth; Final depth; Disparity; Left view; Right view; Anaglyph 3D","Actual pipeline outputs; relative depth, not metric distance."
