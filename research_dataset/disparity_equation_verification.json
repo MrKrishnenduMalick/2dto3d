@@ -1,0 +1,10 @@
+{
+  "n_points": 501,
+  "MAE_px": 1.5899839266684576e-06,
+  "RMSE_px": 2.0227958500099437e-06,
+  "max_absolute_error_px": 1.5840198782089192e-05,
+  "effective_disparity_px": 54.0,
+  "frame_width_used": 1920,
+  "parameters": {"D": 36.0, "c": 0.48, "g": 0.85, "a": 0.0, "k": 2.5},
+  "interpretation": "Equation/implementation consistency only; not depth accuracy or perceptual quality."
+}
