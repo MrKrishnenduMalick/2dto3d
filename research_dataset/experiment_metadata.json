@@ -1,0 +1,53 @@
+{
+  "repository": "https://github.com/MrKrishnenduMalick/2dto3d.git",
+  "git_commit": "1cafd9dc69872b7ceb3fe1363682e24718a5caaf",
+  "timestamp_utc": "2026-12-23T16:07:18Z",
+  "requested_model": "depth-anything-v2-small",
+  "actual_backend": "da2",
+  "device": "cuda",
+  "config": {
+    "depth": {"model": "depth-anything-v2-small", "half_precision": true},
+    "refine": {
+      "enabled": true, "bilateral": true, "bilateral_d": 25,
+      "bilateral_sigma_color": 200.0, "bilateral_sigma_space": 200.0,
+      "guided": false, "guided_radius": 8, "guided_eps": 0.02,
+      "sharpen_amount": 0.0, "sharpen_sigma": 2.0,
+      "gaussian_kernels": [101, 61, 31], "depth_gamma": 1.3,
+      "foreground_boost": 1.1, "foreground_percentile": 75.0,
+      "foreground_mask_blur": 41, "temporal_enabled": true, "temporal_alpha": 0.82
+    },
+    "disparity": {
+      "max_disparity": 36.0, "convergence": 0.48, "exponent": 0.85,
+      "log_weight": 0.0, "log_k": 2.5, "smooth_kernel": 7,
+      "eye_balance": 0.0, "reference_width": 1280
+    },
+    "stereo": {
+      "warp_mode": "soft", "splat_sigma": 1.8, "splat_radius": 2,
+      "splat_weight": "zweighted", "splat_depth_sharpness": 8.0,
+      "hole_threshold": 0.01, "fill_holes": true,
+      "inpaint_method": "telea", "inpaint_radius": 4, "edge_crop_ratio": 0.5
+    },
+    "anaglyph": {"method": "dubois", "brightness_boost": 1.05, "saturation_boost": 1.0},
+    "video": {
+      "max_dimension": 0, "output_codec": "mp4v", "output_fps": null,
+      "output_suffix": "_3d_anaglyph", "scene_threshold": 28.0,
+      "min_scene_frames": 12, "max_scenes": 12, "transition_frames": 12,
+      "preserve_audio": true
+    },
+    "output": {"output_dir": "outputs", "save_depth_map": true, "save_left_right": true},
+    "device": "cuda"
+  },
+  "inputs": [{
+    "name": "vid1.mp4",
+    "sha256": "b87f5619db3cf5ce571b5c24721839803fe94267ee5f7986349abb295c24beda",
+    "bytes": 6773273
+  }],
+  "video_consecutive_frame_cap": 120,
+  "interpretation_notes": [
+    "Depth is relative, not metric ground truth.",
+    "Pseudo-depth is not accepted as learned-model evidence.",
+    "Temporal metrics require consecutive frames.",
+    "Generated-anaglyph pixel MAE is not depth accuracy or perceptual quality.",
+    "No benchmark accuracy claim without compatible ground-truth depth."
+  ]
+}
