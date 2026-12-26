@@ -1,0 +1,8 @@
+check,n_values,mae,rmse,max_abs_error,unit,tolerance,status,interpretation
+Signed blended-log-power disparity equation,1001,9.422145082466099e-07,1.1856510317476428e-06,4.044764448707383e-06,per-eye pixels,2e-05,PASS,Independent formula versus production transfer_curve; consistency only.
+Disparity graph series vs production transfer,1001,0.0,0.0,0.0,per-eye pixels,1e-07,PASS,Graph and production function use the same transfer implementation.
+Finite Gaussian splat kernel,5,0.0,0.0,0.0,normalized weight,1e-12,PASS,Independent finite-kernel equation versus production tap generator.
+Depth-dependent splat weight,1001,0.0,0.0,0.0,relative accumulation weight,1e-12,PASS,Independent configured weighting equation versus production function.
+Temporal EMA recurrence,20,0.0,0.0,0.0,normalized depth,1e-07,PASS,Independent recurrence versus production EMA update.
+Left-eye shift equation,1001,0.0,0.0,0.0,pixels,1e-06,PASS,Independent eye-balance equation versus production.
+Right-eye shift equation,1001,0.0,0.0,0.0,pixels,1e-06,PASS,Independent eye-balance equation versus production.
