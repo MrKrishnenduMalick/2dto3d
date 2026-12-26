@@ -8,10 +8,13 @@ This directory contains selected numerical evidence and documentation exported f
 |---|---|
 | `ablation_summary.csv` | Eight pipeline variants and their exported measurements |
 | `mathematical_verification.csv` | Seven equation/implementation consistency checks |
+| `mathematical_verification.json` | Full numerical verification metrics for all seven checks |
 | `algorithm_demonstration_manifest.csv` | Four sampled frames and the pipeline stages exported for each |
 | `GRAPH_GENERATION_AND_INTERPRETATION.md` | Detailed explanation of all nine graphs, axes, series, data sources, formulas/workflow, and interpretation limits |
 | `graph_inventory.csv` | Graph names, native row counts, series counts, image filenames, and source classes |
-| `experiment_metadata.json` | Run provenance and full active configuration snapshot |
+| `experiment_metadata.json` | Run provenance and active configuration snapshot |
+| `disparity_equation_verification.json` | 501-point disparity equation/implementation comparison summary |
+| `parameter_impact_vs_baseline.csv` | Parameter-sensitivity numerical deltas against the baseline configuration |
 
 ## Graph generation: what is included and where the code lives
 
@@ -47,6 +50,15 @@ The ablation table itself labels its backend as `external`. This differs from th
 
 Open [the SmartDepth3D research notebook](../notebooks/SmartDepth3D_Research_Experiments.ipynb). Use the experiment's saved configuration and metadata when reproducing results. The notebook's graph outputs are generated from the repository's graph functions and actual pipeline results; the guide explains the evidence class and construction of each graph.
 
-## Remaining archive files
+## Remaining numerical archive files
 
-The original ZIP also contains native and dense graph-coordinate exports, the 501-point equation comparison, per-frame metrics, parameter-sweep graph overlays, graph PNGs, and an XLSX workbook. Those large/remaining exports are not all included in this Git directory yet. The 403 MB combined `graph_xy_datasets.csv` should not be committed as a normal Git blob; use Git LFS or a versioned GitHub Release. Until those raw coordinate and sweep files are added, this is a documented partial publication, not the complete experiment archive.
+The original ZIP also contains:
+- `07_research_graphs/all_graphs_native_xy.csv` (about 840 KB)
+- `07_research_graphs/all_graphs_dense_201_xy.csv` (about 1.06 MB)
+- `07_research_graphs/disparity_equation_vs_algorithm_501_points.csv` (about 33 KB)
+- `video_frame_metrics.csv` (about 25 KB)
+- `research_summary.xlsx` (about 901 KB)
+- many per-parameter graph-comparison CSVs and per-value graph exports
+- a combined `graph_xy_datasets.csv` of about 403 MB.
+
+These files are still not all committed to this Git directory. The 403 MB combined CSV should not be committed as a normal Git blob; use Git LFS or a versioned GitHub Release. This remains a partial publication until the native X–Y data and remaining sweep exports are added.
