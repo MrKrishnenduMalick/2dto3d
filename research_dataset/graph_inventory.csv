@@ -1,0 +1,10 @@
+graph_number,graph,native_rows,series_count,png,data_source
+1,Depth -> disparity (linear vs non-linear),501,1,01_depth____disparity__linear_vs_non_linear.png,analytical formula using active config
+2,Disparity exponent comparison,2505,5,02_disparity_exponent_comparison.png,analytical formula using active config
+3,Convergence adjustment,2505,5,03_convergence_adjustment.png,analytical formula using active config
+4,Gaussian kernels (depth cascade + splat taps),658,7,04_gaussian_kernels__depth_cascade___splat_taps.png,analytical formula using active config
+5,Splat weight function,1208,4,05_splat_weight_function.png,analytical formula using active config
+6,Depth histogram,603,3,06_depth_histogram.png,actual processed frame/video
+7,Disparity histogram,201,1,07_disparity_histogram.png,actual processed frame/video
+8,Foreground enhancement,1122,4,08_foreground_enhancement.png,actual processed frame/video
+9,Temporal stabilisation,18,4,09_temporal_stabilisation.png,actual processed frame/video
